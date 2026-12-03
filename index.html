@@ -87,6 +87,10 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
 .chan { font-size: .82rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .when { font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .when .ago { color: var(--ok); font-weight: 500; }
+.range { border-top: 1px solid var(--line); padding-top: 10px; }
+.range summary { cursor: pointer; font-weight: 500; font-size: .95rem; }
+.range-body { display: grid; gap: 10px; margin-top: 10px; }
+input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 44px; }
 .divider { height: 1px; background: var(--line); }
 .sub-h { margin: 0; font-size: 1rem; }
 .check { display: flex; align-items: center; gap: 8px; font-size: .92rem; color: var(--fg); margin: 0; }
@@ -145,6 +149,29 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
           </select>
         </div>
       </div>
+      <div class="two">
+        <div>
+          <label for="lookback">يدور في آخر</label>
+          <select id="lookback">
+            <option value="60">ساعة</option>
+            <option value="180">3 ساعات</option>
+            <option value="360">6 ساعات</option>
+            <option value="720">12 ساعة</option>
+            <option value="1440">يوم كامل</option>
+            <option value="4320">3 أيام</option>
+            <option value="10080">أسبوع</option>
+          </select>
+        </div>
+        <div>
+          <label for="pages">عدد النتائج لكل كلمة</label>
+          <select id="pages">
+            <option value="1">50</option>
+            <option value="2">100</option>
+            <option value="4">200</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint">كل 50 نتيجة تحسب بحث واحد من الحد اليومي، فلو اخترت 200 يصير كل بحث بأربعة، والبحث التلقائي يبطّئ عشان ما يخلص الحد.</p>
       <div>
         <label for="duration">طول المقطع</label>
         <select id="duration">
@@ -211,14 +238,26 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
       <button class="btn primary grow" id="startBtn" type="button">ابدأ المتابعة</button>
       <button class="btn" id="nowBtn" type="button">ابحث الحين</button>
     </div>
+    <details class="range" id="rangeBox">
+      <summary>بحث بتاريخ محدد</summary>
+      <div class="range-body">
+        <div class="two">
+          <div><label for="fromDate">من</label><input type="date" id="fromDate"></div>
+          <div><label for="toDate">إلى</label><input type="date" id="toDate"></div>
+        </div>
+        <button class="btn" id="rangeBtn" type="button">ابحث في هالفترة</button>
+        <p class="hint">يبحث بنفس الكلمات والفلاتر، ويعرض النتايج من الأحدث للأقدم. ما يوقف المتابعة المباشرة.</p>
+      </div>
+    </details>
     <div class="status" id="status"></div>
     <div class="msg" id="msg" hidden></div>
   </section>
 
   <section class="feed">
     <div class="feed-head">
-      <h2>آخر المقاطع</h2>
+      <h2 id="feedTitle">آخر المقاطع</h2>
       <button class="icon-btn" id="clearBtn" type="button">مسح القائمة</button>
+      <button class="icon-btn" id="backLive" type="button" hidden>رجوع للمباشر</button>
     </div>
     <button class="hidden-note" id="hiddenNote" type="button" hidden></button>
     <div id="list" class="feed"></div>
@@ -229,8 +268,7 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
 (function () {
   const API = "https://www.googleapis.com/youtube/v3/search";
   const SAFE_PER_DAY = 95;
-  const LOOKBACK_MIN = 180;   // يرجع 3 ساعات عشان يلقط المقاطع اللي تأخر يوتيوب في إضافتها
-  const KEEP = 300;
+  const KEEP = 500;
 
   const $ = (id) => document.getElementById(id);
   const store = {
@@ -250,6 +288,11 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
     minSubs: store.get("minSubs", "0"),
     maxSubs: store.get("maxSubs", "0"),
     duration: store.get("duration", "any"),
+    lookback: store.get("lookback", "180"),
+    pages: store.get("pages", "1"),
+    rangeVideos: [],
+    range: null,                              // {from, to} when showing a date-range search
+    view: "live",
     hideShorts: store.get("hideShorts", false),
     hideHiddenSubs: store.get("hideHiddenSubs", false),
     muted: store.get("muted", ""),
@@ -267,7 +310,7 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
   function quotaUsed() { if (state.quota.day !== ptDay()) state.quota = { day: ptDay(), used: 0 }; return state.quota.used; }
   function intervalMin() {
     if (state.interval !== "auto") return Number(state.interval);
-    const n = Math.max(1, state.queries.length);
+    const n = Math.max(1, state.queries.length) * Number(state.pages);
     return Math.ceil(n * 1440 / SAFE_PER_DAY);
   }
   function ago(iso) {
@@ -277,9 +320,15 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
     if (m < 60) return m === 1 ? "قبل دقيقة" : m === 2 ? "قبل دقيقتين" : `قبل ${m} دقيقة`;
     const h = Math.floor(m / 60);
     if (h < 24) return h === 1 ? `قبل ساعة${m % 60 ? " و" + (m % 60) + " د" : ""}` : `قبل ${h} ساعات`;
-    return `قبل ${Math.floor(h / 24)} يوم`;
+    const d = Math.floor(h / 24);
+    return d === 1 ? "قبل يوم" : d === 2 ? "قبل يومين" : d <= 10 ? `قبل ${d} أيام` : `قبل ${d} يوم`;
   }
   const clock = (iso) => new Date(iso).toLocaleTimeString("ar-SA-u-nu-latn", { hour: "numeric", minute: "2-digit" });
+  const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+  const localDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  function dayTxt(s) { const d = s.length === 10 ? localDate(s) : new Date(s); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; }
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  let rangeBusy = false;
   function showMsg(t) { const m = $("msg"); m.hidden = !t; m.textContent = t || ""; }
 
   // ---------- render ----------
@@ -305,26 +354,30 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
   }
   function renderList() {
     const list = $("list");
-    const all = [...state.videos].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    const inRange = state.view === "range";
+    $("feedTitle").textContent = inRange && state.range ? `من ${dayTxt(state.range.from)} إلى ${dayTxt(state.range.to)}` : "آخر المقاطع";
+    $("backLive").hidden = !inRange; $("clearBtn").hidden = inRange;
+    const all = [...(inRange ? state.rangeVideos : state.videos)].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
     all.forEach((v) => v._hide = hideReason(v));
     const hiddenCount = all.filter((v) => v._hide).length;
     const note = $("hiddenNote");
     note.hidden = !hiddenCount;
     note.textContent = state.showHidden ? `تعرض الحين ${hiddenCount} مقطع مخفي بالفلتر، اضغط عشان ترجع تخفيها` : `مخفي ${hiddenCount} مقطع بالفلتر، اضغط عشان تشوفها`;
     const vids = state.showHidden ? all : all.filter((v) => !v._hide);
-    if (!vids.length && hiddenCount) { list.innerHTML = `<div class="empty">كل المقاطع الجديدة انفلترت كسبام.</div>`; return; }
+    if (!vids.length && hiddenCount) { list.innerHTML = `<div class="empty">كل المقاطع انخفت بالفلتر.</div>`; return; }
+    if (!vids.length && inRange) { list.innerHTML = `<div class="empty">${rangeBusy ? "قاعد يدور…" : "ما لقيت مقاطع في هالفترة."}</div>`; return; }
     if (!vids.length) {
       list.innerHTML = `<div class="empty">${state.queries.length ? "اضغط \"ابدأ المتابعة\" وبتطلع هنا أحدث المقاطع أول ما تنزل." : "أضف كلمة بحث، وحط مفتاحك من الإعدادات، وابدأ."}</div>`;
       return;
     }
     list.innerHTML = vids.map((v) => {
-      const fresh = v.foundAt > lastSeenAt - 1000 && v.isNew;
+      const fresh = !inRange && v.foundAt > lastSeenAt - 1000 && v.isNew;
       return `<a class="vid${fresh ? " fresh" : ""}${v._hide ? " spam" : ""}" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener">
         <img class="thumb" src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg" alt="" loading="lazy">
         <div class="meta">
           <div class="title">${esc(v.title)}</div>
           <div class="chan">${esc(v.channel)}${subsTxt(v)}</div>
-          <div class="when"><span class="ago" data-t="${esc(v.publishedAt)}">${ago(v.publishedAt)}</span><span>${esc(clock(v.publishedAt))}</span>${v.views != null && !isNaN(v.views) ? `<span class="views">${esc(num(v.views))} مشاهدة</span>` : ""}${state.queries.length > 1 ? `<span class="tag">${esc(v.q)}</span>` : ""}${fresh ? `<span class="new-badge">جديد</span>` : ""}</div>
+          <div class="when"><span class="ago" data-t="${esc(v.publishedAt)}">${ago(v.publishedAt)}</span><span>${inRange ? esc(dayTxt(v.publishedAt)) + " " : ""}${esc(clock(v.publishedAt))}</span>${v.views != null && !isNaN(v.views) ? `<span class="views">${esc(num(v.views))} مشاهدة</span>` : ""}${state.queries.length > 1 ? `<span class="tag">${esc(v.q)}</span>` : ""}${fresh ? `<span class="new-badge">جديد</span>` : ""}</div>
           <div class="when">${v._hide ? `<span class="why">مخفي: ${esc(v._hide)}</span>` : ""}${v.channelId && !state.blocked[v.channelId] ? `<button class="block-btn" type="button" data-block="${esc(v.channelId)}" data-name="${esc(v.channel)}">حظر القناة</button>` : ""}</div>
         </div></a>`;
     }).join("");
@@ -343,11 +396,11 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
     if (!r.ok) throw new Error(r.status);
     return (await r.json()).items || [];
   }
-  async function fetchStats() {
+  async function fetchStats(list) {
     try {
-      // views: refresh the newest 50 every round so the numbers stay current
-      const top = state.videos.slice(0, 50);
-      if (top.length) {
+      // views: refresh the newest 200 every round (50 per call, 1 unit each) so the numbers stay current
+      for (let s = 0; s < Math.min(list.length, 200); s += 50) {
+        const top = list.slice(s, s + 50);
         const items = await ytGet("videos", { part: "statistics,contentDetails", id: top.map((v) => v.id).join(",") });
         const byId = Object.fromEntries(items.map((i) => [i.id, i]));
         for (const v of top) {
@@ -357,14 +410,16 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
         }
       }
       // subscribers: per channel, refreshed at most every 6 hours
-      const need = [...new Set(state.videos.slice(0, 100).map((v) => v.channelId).filter(Boolean))]
-        .filter((c) => !state.channels[c] || Date.now() - state.channels[c].at > 6 * 3600e3).slice(0, 50);
-      if (need.length) {
-        const items = await ytGet("channels", { part: "statistics", id: need.join(",") });
+      const need = [...new Set(list.slice(0, 200).map((v) => v.channelId).filter(Boolean))]
+        .filter((c) => !state.channels[c] || Date.now() - state.channels[c].at > 6 * 3600e3);
+      for (let s = 0; s < need.length; s += 50) {
+        const items = await ytGet("channels", { part: "statistics", id: need.slice(s, s + 50).join(",") });
         for (const i of items) state.channels[i.id] = {
           subs: i.statistics.hiddenSubscriberCount ? null : Number(i.statistics.subscriberCount), at: Date.now()
         };
-        const ids = new Set(state.videos.map((v) => v.channelId));
+      }
+      if (need.length) {
+        const ids = new Set([...state.videos, ...state.rangeVideos].map((v) => v.channelId));
         for (const c of Object.keys(state.channels)) if (!ids.has(c)) delete state.channels[c];
         store.set("channels", state.channels);
       }
@@ -442,49 +497,94 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
   }
 
   // ---------- search ----------
+  const isoZ = (d) => d.toISOString().replace(/\.\d+Z$/, "Z");
+  // يجيب نتايج كلمة وحدة، صفحة أو أكثر (كل صفحة 50 نتيجة وتكلف 100 من الحد اليومي)
+  async function searchQuery(q, after, before, pages) {
+    const out = []; let token = "";
+    for (let i = 0; i < pages; i++) {
+      const p = new URLSearchParams({ part: "snippet", q, type: "video", order: "date", maxResults: "50", publishedAfter: isoZ(after), key: state.key });
+      if (before) p.set("publishedBefore", isoZ(before));
+      if (state.lang) p.set("relevanceLanguage", state.lang);
+      if (state.duration !== "any") p.set("videoDuration", state.duration);
+      if (token) p.set("pageToken", token);
+      let r, data;
+      try { r = await fetch(API + "?" + p); data = await r.json(); }
+      catch (e) { return { items: out, error: "ما قدرت أوصل ليوتيوب. تأكد من الإنترنت." }; }
+      quotaUsed(); state.quota.used += 100; store.set("quota", state.quota);
+      if (!r.ok) {
+        const reason = data?.error?.errors?.[0]?.reason || "";
+        let msg;
+        if (reason.includes("quota")) msg = "خلص الحد اليومي. يرجع يشتغل بعد منتصف الليل بتوقيت أمريكا (حوالي 11 الصبح عندك).";
+        else if (reason === "keyInvalid" || r.status === 400) msg = "المفتاح غلط. تأكد إنك نسخته كامل.";
+        else if (r.status === 403) msg = "يوتيوب رفض الطلب. تأكد إن YouTube Data API v3 مفعّلة في نفس مشروع المفتاح.";
+        else msg = "خطأ من يوتيوب: " + (data?.error?.message || r.status);
+        return { items: out, error: msg };
+      }
+      out.push(...(data.items || []));
+      token = data.nextPageToken;
+      if (!token) break;
+    }
+    return { items: out };
+  }
+  const toVideo = (it, q, isNew) => ({ id: it.id.videoId, title: decode(it.snippet.title), channel: decode(it.snippet.channelTitle), channelId: it.snippet.channelId, publishedAt: it.snippet.publishedAt, q, foundAt: Date.now(), isNew });
+
   async function searchOnce() {
     if (busy) return;
     if (!state.key) { showMsg("حط مفتاح YouTube API من الإعدادات أول."); openSettings(true); return; }
     if (!state.queries.length) { showMsg("أضف كلمة بحث أول."); return; }
     busy = true; showMsg("");
-    const since = new Date(Date.now() - LOOKBACK_MIN * 60e3).toISOString().replace(/\.\d+Z$/, "Z");
+    const since = new Date(Date.now() - Number(state.lookback) * 60e3);
     const known = new Set(state.videos.map((v) => v.id));
     let added = 0;
     const firstLoad = state.videos.length === 0;
     for (const q of state.queries) {
-      const p = new URLSearchParams({ part: "snippet", q, type: "video", order: "date", maxResults: "50", publishedAfter: since, key: state.key });
-      if (state.lang) p.set("relevanceLanguage", state.lang);
-      if (state.duration !== "any") p.set("videoDuration", state.duration);
-      try {
-        const r = await fetch(API + "?" + p);
-        const data = await r.json();
-        quotaUsed(); state.quota.used += 100; store.set("quota", state.quota);
-        if (!r.ok) {
-          const reason = data?.error?.errors?.[0]?.reason || "";
-          if (reason.includes("quota")) showMsg("خلص الحد اليومي. يرجع يشتغل بعد منتصف الليل بتوقيت أمريكا (حوالي 11 الصبح عندك).");
-          else if (reason === "keyInvalid" || r.status === 400) showMsg("المفتاح غلط. تأكد إنك نسخته كامل.");
-          else if (r.status === 403) showMsg("يوتيوب رفض الطلب. تأكد إن YouTube Data API v3 مفعّلة في نفس مشروع المفتاح، وإن المفتاح ما عليه قيود تمنع المتصفح.");
-          else showMsg("خطأ من يوتيوب: " + (data?.error?.message || r.status));
-          break;
-        }
-        for (const it of data.items || []) {
-          const id = it.id?.videoId; if (!id || known.has(id)) continue;
-          known.add(id); added++;
-          state.videos.push({ id, title: decode(it.snippet.title), channel: decode(it.snippet.channelTitle), channelId: it.snippet.channelId, publishedAt: it.snippet.publishedAt, q, foundAt: Date.now(), isNew: !firstLoad });
-        }
-      } catch (e) {
-        showMsg("ما قدرت أوصل ليوتيوب. تأكد من الإنترنت.");
-        break;
+      const res = await searchQuery(q, since, null, Number(state.pages));
+      for (const it of res.items) {
+        const id = it.id?.videoId; if (!id || known.has(id)) continue;
+        known.add(id); added++;
+        state.videos.push(toVideo(it, q, !firstLoad));
       }
+      if (res.error) { showMsg(res.error); break; }
     }
     state.videos.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
     state.videos = state.videos.slice(0, KEEP);
     state.lastRun = Date.now();
-    await fetchStats();
+    await fetchStats(state.videos);
     store.set("videos", state.videos); store.set("lastRun", state.lastRun);
     busy = false;
     if (added && document.title.indexOf("(") !== 0 && document.hidden) document.title = `(${added}) أحدث يوتيوب`;
     renderList(); renderStatus();
+  }
+
+  async function searchRange() {
+    if (rangeBusy) return;
+    state.key = $("key").value.trim() || state.key;
+    if (!state.key) { showMsg("حط مفتاح YouTube API من الإعدادات أول."); openSettings(true); return; }
+    if (!state.queries.length) { showMsg("أضف كلمة بحث أول."); return; }
+    const f = $("fromDate").value, t = $("toDate").value;
+    if (!f || !t) { showMsg("اختر تاريخ البداية والنهاية."); return; }
+    let from = localDate(f), to = localDate(t);
+    if (from > to) [from, to] = [to, from];
+    const end = new Date(to.getTime() + 86400e3);          // نهاية يوم "إلى" كامل
+    state.range = { from: ymd(from), to: ymd(to) };
+    state.view = "range"; state.rangeVideos = []; state.showHidden = false;
+    rangeBusy = true; showMsg(""); renderList();
+    $("rangeBtn").disabled = true; $("rangeBtn").textContent = "قاعد يدور…";
+    const seen = new Set();
+    for (const q of state.queries) {
+      const res = await searchQuery(q, from, end, Number(state.pages));
+      for (const it of res.items) {
+        const id = it.id?.videoId; if (!id || seen.has(id)) continue;
+        seen.add(id); state.rangeVideos.push(toVideo(it, q, false));
+      }
+      if (res.error) { showMsg(res.error); break; }
+    }
+    state.rangeVideos.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    await fetchStats(state.rangeVideos);
+    rangeBusy = false;
+    $("rangeBtn").disabled = false; $("rangeBtn").textContent = "ابحث في هالفترة";
+    renderList(); renderStatus();
+    $("feedTitle").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function schedule() {
@@ -525,7 +625,7 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
   $("lang").value = state.lang;
   $("lang").onchange = () => { state.lang = $("lang").value; store.set("lang", state.lang); };
   $("startBtn").onclick = () => running ? stop() : start();
-  $("nowBtn").onclick = () => { state.key = $("key").value.trim() || state.key; store.set("key", state.key); searchOnce().then(schedule); };
+  $("nowBtn").onclick = () => { state.view = "live"; state.key = $("key").value.trim() || state.key; store.set("key", state.key); searchOnce().then(schedule); };
   // filter settings
   $("spamLevel").value = state.spamLevel;
   $("minSubs").value = state.minSubs;
@@ -539,6 +639,16 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
   bindSet("maxSubs", "maxSubs", "value");
   $("duration").value = state.duration;
   bindSet("duration", "duration", "value");
+  $("lookback").value = state.lookback;
+  bindSet("lookback", "lookback", "value");
+  $("pages").value = state.pages;
+  $("pages").addEventListener("change", () => { state.pages = $("pages").value; store.set("pages", state.pages); renderStatus(); schedule(); });
+  const today = new Date();
+  $("toDate").value = ymd(today);
+  $("fromDate").value = ymd(new Date(today.getTime() - 86400e3));
+  $("toDate").max = $("fromDate").max = ymd(today);
+  $("rangeBtn").onclick = searchRange;
+  $("backLive").onclick = () => { state.view = "live"; state.showHidden = false; renderList(); };
   bindSet("hideShorts", "hideShorts", "checked");
   bindSet("hideHiddenSubs", "hideHiddenSubs", "checked");
   bindSet("muted", "muted", "value");
