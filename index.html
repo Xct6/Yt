@@ -178,7 +178,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
           </select>
         </div>
         <div>
-          <label for="pages">عدد النتائج لكل كلمة</label>
+          <label for="pages">عدد النتائج النظيفة لكل كلمة</label>
           <select id="pages">
             <option value="1">50</option>
             <option value="2">100</option>
@@ -186,7 +186,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
           </select>
         </div>
       </div>
-      <p class="hint">كل 50 نتيجة تحسب بحث واحد من الحد اليومي، فلو اخترت 200 يصير كل بحث بأربعة، والبحث التلقائي يبطّئ عشان ما يخلص الحد.</p>
+      <p class="hint">العدد بعد الفلتر: يكمّل البحث لين يلقى هالعدد من المقاطع اللي تعدّي الفلتر. كل 50 نتيجة يفحصها تحسب بحث من الحد اليومي، وما يفحص أكثر من 10 صفحات للكلمة الوحدة عشان ما يخلص الحد.</p>
       <div>
         <label for="duration">طول المقطع</label>
         <select id="duration">
@@ -333,6 +333,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     minViews: store.get("minViews", "0"),
     maxViews: store.get("maxViews", "0"),
     lookback: store.get("lookback", "180"),
+    fullSig: store.get("fullSig", ""),
     pages: store.get("pages", "1"),
     rangeVideos: [],
     range: null,                              // {from, to} when showing a date-range search
@@ -354,7 +355,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   function quotaUsed() { if (state.quota.day !== ptDay()) state.quota = { day: ptDay(), used: 0 }; return state.quota.used; }
   function intervalMin() {
     if (state.interval !== "auto") return Number(state.interval);
-    const n = Math.max(1, state.queries.length) * Number(state.pages);
+    const n = Math.max(1, state.queries.length);
     return Math.ceil(n * 1440 / SAFE_PER_DAY);
   }
   function ago(iso) {
@@ -590,10 +591,17 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   // ---------- search ----------
   const isoZ = (d) => d.toISOString().replace(/\.\d+Z$/, "Z");
   // يجيب نتايج كلمة وحدة، صفحة أو أكثر (كل صفحة 50 نتيجة وتكلف 100 من الحد اليومي)
-  async function searchQuery(q, after, before, pages) {
-    const out = []; let token = "";
+  // يضيف للبحث نفسه استثناء الكلمات المخفية والشورتس، عشان يوتيوب ما يرجعها أصلًا
+  function buildQ(q) {
+    const ex = state.muted.split(/[,،]/).map((s) => s.trim()).filter(Boolean)
+      .map((w) => /\s/.test(w) ? `-"${w.replace(/"/g, "")}"` : `-${w}`);
+    if (state.hideShorts) ex.push("-#shorts");
+    return [q, ...ex].join(" ").slice(0, 500);
+  }
+  async function searchQuery(q, after, before, pages, startToken) {
+    const out = []; let token = startToken || "";
     for (let i = 0; i < pages; i++) {
-      const p = new URLSearchParams({ part: "snippet", q, type: "video", order: "date", maxResults: "50", publishedAfter: isoZ(after), key: state.key });
+      const p = new URLSearchParams({ part: "snippet", q: buildQ(q), type: "video", order: "date", maxResults: "50", publishedAfter: isoZ(after), key: state.key });
       if (before) p.set("publishedBefore", isoZ(before));
       if (state.lang) p.set("relevanceLanguage", state.lang);
       if (state.duration !== "any") p.set("videoDuration", state.duration);
@@ -615,7 +623,32 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       token = data.nextPageToken;
       if (!token) break;
     }
-    return { items: out };
+    return { items: out, token };
+  }
+
+  // يكمّل يجيب صفحات لين يوصل لعدد النتايج النظيفة المطلوب (بعد الفلتر)، أو تخلص النتايج، أو يوصل الحد الأقصى
+  const MAX_PAGES = (target) => Math.min(10, Math.max(3, (target / 50) * 5));
+  async function collectClean(q, after, before, target, known, isNew) {
+    const got = []; let token = "", pages = 0, error = null, visible = 0;
+    while (true) {
+      const res = await searchQuery(q, after, before, 1, token);
+      pages++;
+      const fresh = [];
+      for (const it of res.items) {
+        const id = it.id?.videoId; if (!id) continue;
+        if (known.has(id)) { const old = known.get(id); if (old && !hideReason(old)) visible++; continue; }
+        const v = toVideo(it, q, isNew); known.set(id, v); fresh.push(v);
+      }
+      await fetchStats(fresh);
+      got.push(...fresh);
+      visible += fresh.filter((v) => !hideReason(v)).length;
+      if (res.error) { error = res.error; break; }
+      token = res.token;
+      if (!token || visible >= target) break;
+      if (pages >= MAX_PAGES(target)) { error = "cap"; break; }
+      if (quotaUsed() > 9000) { error = "خففت البحث لأن الحد اليومي قرب يخلص."; break; }
+    }
+    return { got, visible, pages, error };
   }
   const toVideo = (it, q, isNew) => ({ id: it.id.videoId, title: decode(it.snippet.title), channel: decode(it.snippet.channelTitle), channelId: it.snippet.channelId, publishedAt: it.snippet.publishedAt, q, foundAt: Date.now(), isNew });
 
@@ -625,21 +658,24 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     if (!state.queries.length) { showMsg("أضف كلمة بحث أول."); return; }
     busy = true; showMsg("");
     const since = new Date(Date.now() - Number(state.lookback) * 60e3);
-    const known = new Set(state.videos.map((v) => v.id));
+    const known = new Map(state.videos.map((v) => [v.id, v]));
     let added = 0;
     const firstLoad = state.videos.length === 0;
+    // أول بحث (أو بعد تغيير الإعدادات) يجمع العدد كامل؛ بعدها كل جولة تكفيها صفحة وحدة لأن الجديد يطلع أول
+    const sig = [state.lookback, state.pages, state.queries.join("|"), state.duration, state.lang].join("~");
+    const full = firstLoad || state.fullSig !== sig;
+    const target = full ? Number(state.pages) * 50 : 0;
     for (const q of state.queries) {
-      const res = await searchQuery(q, since, null, Number(state.pages));
-      for (const it of res.items) {
-        const id = it.id?.videoId; if (!id || known.has(id)) continue;
-        known.add(id); added++;
-        state.videos.push(toVideo(it, q, !firstLoad));
-      }
-      if (res.error) { showMsg(res.error); break; }
+      const res = await collectClean(q, since, null, target, known, !firstLoad);
+      state.videos.push(...res.got);
+      added += res.got.filter((v) => !hideReason(v)).length;
+      if (res.error === "cap") showMsg(`"${q}": لقيت ${res.visible} نظيفة بعد ما فحصت ${res.pages * 50} نتيجة، ووقفت عشان ما يخلص الحد اليومي. أغلب النتايج لهالكلمة سبام.`);
+      else if (res.error) { showMsg(res.error); break; }
     }
     state.videos.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
     state.videos = state.videos.slice(0, KEEP);
     state.lastRun = Date.now();
+    if (full) { state.fullSig = sig; store.set("fullSig", sig); }
     await fetchStats(state.videos);
     store.set("videos", state.videos); store.set("lastRun", state.lastRun);
     busy = false;
@@ -661,15 +697,17 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     state.view = "range"; state.rangeVideos = []; state.showHidden = false;
     rangeBusy = true; showMsg(""); renderList();
     $("rangeBtn").disabled = true; $("rangeBtn").textContent = "قاعد يدور…";
-    const seen = new Set();
+    const seen = new Map();
+    const target = Number(state.pages) * 50;
+    let capped = [];
     for (const q of state.queries) {
-      const res = await searchQuery(q, from, end, Number(state.pages));
-      for (const it of res.items) {
-        const id = it.id?.videoId; if (!id || seen.has(id)) continue;
-        seen.add(id); state.rangeVideos.push(toVideo(it, q, false));
-      }
-      if (res.error) { showMsg(res.error); break; }
+      const res = await collectClean(q, from, end, target, seen, false);
+      state.rangeVideos.push(...res.got);
+      renderList();
+      if (res.error === "cap") capped.push(`"${q}": لقيت ${res.visible} نظيفة بعد ما فحصت ${res.pages * 50} نتيجة`);
+      else if (res.error) { showMsg(res.error); break; }
     }
+    if (capped.length) showMsg("وقفت قبل ما أكمل العدد عشان ما يخلص الحد اليومي. " + capped.join("، ") + ".");
     state.rangeVideos.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
     await fetchStats(state.rangeVideos);
     rangeBusy = false;
