@@ -145,6 +145,15 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
           </select>
         </div>
       </div>
+      <div>
+        <label for="duration">طول المقطع</label>
+        <select id="duration">
+          <option value="any">أي طول</option>
+          <option value="short">قصير (أقل من 4 دقايق)</option>
+          <option value="medium">متوسط (4 إلى 20 دقيقة)</option>
+          <option value="long">طويل (أكثر من 20 دقيقة)</option>
+        </select>
+      </div>
       <p class="hint">كل بحث يستهلك 100 من الحد اليومي (10,000)، يعني تقريبًا 100 بحث في اليوم لكل الكلمات مع بعض. "تلقائي" يوزعها على اليوم كامل.</p>
 
       <div class="divider"></div>
@@ -172,6 +181,10 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
           <label for="maxSubs">أكثر عدد مشتركين</label>
           <select id="maxSubs">
             <option value="0">بدون حد</option>
+            <option value="100">100</option>
+            <option value="500">500</option>
+            <option value="1000">1,000</option>
+            <option value="5000">5 آلاف</option>
             <option value="10000">10 آلاف</option>
             <option value="50000">50 ألف</option>
             <option value="100000">100 ألف</option>
@@ -236,6 +249,7 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
     spamLevel: store.get("spamLevel", "normal"),
     minSubs: store.get("minSubs", "0"),
     maxSubs: store.get("maxSubs", "0"),
+    duration: store.get("duration", "any"),
     hideShorts: store.get("hideShorts", false),
     hideHiddenSubs: store.get("hideHiddenSubs", false),
     muted: store.get("muted", ""),
@@ -387,7 +401,11 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
     const hay = (v.title + " " + v.channel).toLowerCase();
     const mw = muted.find((w) => hay.includes(w));
     if (mw) return `كلمة مخفية: ${mw}`;
-    if (state.hideShorts && ((v.dur != null && v.dur > 0 && v.dur <= 60) || /#shorts?\b/i.test(v.title))) return "شورتس";
+    if (state.duration !== "any" && v.dur > 0) {
+      const ok = state.duration === "short" ? v.dur < 240 : state.duration === "medium" ? v.dur >= 240 && v.dur <= 1200 : v.dur > 1200;
+      if (!ok) return "طوله ما يناسب اختيارك";
+    }
+    if (state.hideShorts &&((v.dur != null && v.dur > 0 && v.dur <= 60) || /#shorts?\b/i.test(v.title))) return "شورتس";
     const c = state.channels[v.channelId];
     if (c) {
       if (c.subs == null && state.hideHiddenSubs) return "مشتركين مخفيين";
@@ -436,6 +454,7 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
     for (const q of state.queries) {
       const p = new URLSearchParams({ part: "snippet", q, type: "video", order: "date", maxResults: "50", publishedAfter: since, key: state.key });
       if (state.lang) p.set("relevanceLanguage", state.lang);
+      if (state.duration !== "any") p.set("videoDuration", state.duration);
       try {
         const r = await fetch(API + "?" + p);
         const data = await r.json();
@@ -518,6 +537,8 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
   bindSet("minSubs", "minSubs", "value");
   $("maxSubs").value = state.maxSubs;
   bindSet("maxSubs", "maxSubs", "value");
+  $("duration").value = state.duration;
+  bindSet("duration", "duration", "value");
   bindSet("hideShorts", "hideShorts", "checked");
   bindSet("hideHiddenSubs", "hideHiddenSubs", "checked");
   bindSet("muted", "muted", "value");
