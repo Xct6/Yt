@@ -81,6 +81,18 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
 .feed-head h2 { font-size: 1rem; margin: 0; }
 .vid { display: grid; grid-template-columns: 128px 1fr; gap: 12px; text-decoration: none; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px; position: relative; }
 .vid.fresh { border-color: var(--accent); }
+.thumb-btn { position: relative; padding: 0; border: 0; background: none; cursor: pointer; align-self: start; border-radius: 8px; }
+.play-ic { position: absolute; inset: 0; margin: auto; width: 34px; height: 34px; border-radius: 50%; background: rgba(0,0,0,.55); }
+.play-ic::after { content: ""; position: absolute; top: 50%; left: 50%; transform: translate(-38%, -50%); border-style: solid; border-width: 7px 0 7px 11px; border-color: transparent transparent transparent #fff; }
+.dur { position: absolute; bottom: 4px; left: 4px; background: rgba(0,0,0,.75); color: #fff; font-size: .7rem; padding: 0 5px; border-radius: 4px; font-variant-numeric: tabular-nums; direction: ltr; }
+.vid > .meta { color: inherit; text-decoration: none; }
+.vid-foot { grid-column: 2; }
+.vid-foot:empty, .player-slot:empty { display: none; }
+.player-slot { grid-column: 1 / -1; }
+.player { display: grid; gap: 8px; }
+.player iframe { width: 100%; aspect-ratio: 16 / 9; max-width: 100%; border: 0; border-radius: 8px; background: #000; }
+.player-close { font: inherit; font-size: .85rem; justify-self: start; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+.vid.playing .play-ic { background: var(--accent); }
 .thumb { width: 128px; aspect-ratio: 16/9; max-width: 100%; border-radius: 8px; object-fit: cover; background: var(--line); display: block; }
 .meta { min-width: 0; display: grid; align-content: start; gap: 2px; }
 .title { font-weight: 500; font-size: .95rem; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -160,6 +172,9 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
             <option value="1440">يوم كامل</option>
             <option value="4320">3 أيام</option>
             <option value="10080">أسبوع</option>
+            <option value="20160">أسبوعين</option>
+            <option value="30240">3 أسابيع</option>
+            <option value="43200">شهر</option>
           </select>
         </div>
         <div>
@@ -220,6 +235,33 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
           </select>
         </div>
       </div>
+      <div class="two">
+        <div>
+          <label for="minViews">أقل عدد مشاهدات</label>
+          <select id="minViews">
+            <option value="0">بدون حد</option>
+            <option value="10">10</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+            <option value="500">500</option>
+            <option value="1000">1,000</option>
+            <option value="10000">10 آلاف</option>
+          </select>
+        </div>
+        <div>
+          <label for="maxViews">أكثر عدد مشاهدات</label>
+          <select id="maxViews">
+            <option value="0">بدون حد</option>
+            <option value="100">100</option>
+            <option value="500">500</option>
+            <option value="1000">1,000</option>
+            <option value="10000">10 آلاف</option>
+            <option value="100000">100 ألف</option>
+            <option value="1000000">مليون</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint">المقاطع الجديدة مرة مشاهداتها قليلة، فالحد الأدنى ممكن يخفيها أول ما تنزل، وترجع تطلع لما توصل للحد.</p>
       <label class="check"><input type="checkbox" id="hideShorts"> إخفاء الشورتس</label>
       <label class="check"><input type="checkbox" id="hideHiddenSubs"> إخفاء القنوات اللي مخفية مشتركينها</label>
       <div>
@@ -288,6 +330,8 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     minSubs: store.get("minSubs", "0"),
     maxSubs: store.get("maxSubs", "0"),
     duration: store.get("duration", "any"),
+    minViews: store.get("minViews", "0"),
+    maxViews: store.get("maxViews", "0"),
     lookback: store.get("lookback", "180"),
     pages: store.get("pages", "1"),
     rangeVideos: [],
@@ -372,15 +416,58 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     }
     list.innerHTML = vids.map((v) => {
       const fresh = !inRange && v.foundAt > lastSeenAt - 1000 && v.isNew;
-      return `<a class="vid${fresh ? " fresh" : ""}${v._hide ? " spam" : ""}" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener">
-        <img class="thumb" src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg" alt="" loading="lazy">
-        <div class="meta">
+      const vid = encodeURIComponent(v.id);
+      return `<div class="vid${fresh ? " fresh" : ""}${v._hide ? " spam" : ""}" data-vid="${vid}">
+        <button class="thumb-btn" type="button" data-play="${vid}" aria-label="معاينة المقطع">
+          <img class="thumb" src="https://i.ytimg.com/vi/${vid}/mqdefault.jpg" alt="" loading="lazy">
+          <span class="play-ic" aria-hidden="true"></span>
+          ${v.dur > 0 ? `<span class="dur">${durTxt(v.dur)}</span>` : ""}
+        </button>
+        <a class="meta" href="https://www.youtube.com/watch?v=${vid}" target="_blank" rel="noopener">
           <div class="title">${esc(v.title)}</div>
           <div class="chan">${esc(v.channel)}${subsTxt(v)}</div>
           <div class="when"><span class="ago" data-t="${esc(v.publishedAt)}">${ago(v.publishedAt)}</span><span>${inRange ? esc(dayTxt(v.publishedAt)) + " " : ""}${esc(clock(v.publishedAt))}</span>${v.views != null && !isNaN(v.views) ? `<span class="views">${esc(num(v.views))} مشاهدة</span>` : ""}${state.queries.length > 1 ? `<span class="tag">${esc(v.q)}</span>` : ""}${fresh ? `<span class="new-badge">جديد</span>` : ""}</div>
-          <div class="when">${v._hide ? `<span class="why">مخفي: ${esc(v._hide)}</span>` : ""}${v.channelId && !state.blocked[v.channelId] ? `<button class="block-btn" type="button" data-block="${esc(v.channelId)}" data-name="${esc(v.channel)}">حظر القناة</button>` : ""}</div>
-        </div></a>`;
+        </a>
+        <div class="when vid-foot">${v._hide ? `<span class="why">مخفي: ${esc(v._hide)}</span>` : ""}${v.channelId && !state.blocked[v.channelId] ? `<button class="block-btn" type="button" data-block="${esc(v.channelId)}" data-name="${esc(v.channel)}">حظر القناة</button>` : ""}</div>
+        <div class="player-slot"></div>
+      </div>`;
     }).join("");
+    // لو فيه معاينة شغالة، رجّعها لمكانها بدون ما تعيد التشغيل
+    if (playing) {
+      const slot = list.querySelector(`.vid[data-vid="${CSS.escape(playing.id)}"] .player-slot`);
+      if (slot) { slot.append(playing.el); slot.closest(".vid").classList.add("playing"); } else stopPreview();
+    }
+  }
+  let playing = null;                                       // {id, el}
+  function durTxt(s) {
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(s % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+  }
+  function stopPreview() {
+    if (!playing) return;
+    playing.el.remove();
+    document.querySelectorAll(".vid.playing").forEach((c) => c.classList.remove("playing"));
+    playing = null;
+  }
+  function startPreview(id) {
+    const same = playing && playing.id === id;
+    stopPreview();
+    if (same) return;                                       // ضغطة ثانية على نفس الصورة تقفل المعاينة
+    const wrap = document.createElement("div");
+    wrap.className = "player";
+    const f = document.createElement("iframe");
+    f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1`;
+    f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+    f.allowFullscreen = true;
+    f.title = "معاينة المقطع";
+    const close = document.createElement("button");
+    close.type = "button"; close.className = "player-close"; close.textContent = "قفل المعاينة";
+    close.onclick = stopPreview;
+    wrap.append(f, close);
+    playing = { id, el: wrap };
+    const card = document.querySelector(`.vid[data-vid="${CSS.escape(id)}"]`);
+    card.querySelector(".player-slot").append(wrap);
+    card.classList.add("playing");
   }
   function subsTxt(v) {
     const c = state.channels[v.channelId];
@@ -456,6 +543,10 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     const hay = (v.title + " " + v.channel).toLowerCase();
     const mw = muted.find((w) => hay.includes(w));
     if (mw) return `كلمة مخفية: ${mw}`;
+    if (v.views != null && !isNaN(v.views)) {
+      if (v.views < Number(state.minViews)) return "مشاهدات قليلة";
+      if (Number(state.maxViews) > 0 && v.views > Number(state.maxViews)) return "مشاهدات كثيرة";
+    }
     if (state.duration !== "any" && v.dur > 0) {
       const ok = state.duration === "short" ? v.dur < 240 : state.duration === "medium" ? v.dur >= 240 && v.dur <= 1200 : v.dur > 1200;
       if (!ok) return "طوله ما يناسب اختيارك";
@@ -492,7 +583,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     const f = (x) => (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10).toString();
     if (n >= 1e9) return f(n / 1e9) + " مليار";
     if (n >= 1e6) return f(n / 1e6) + " مليون";
-    if (n >= 1e3) return f(n / 1e3) + " ألف";
+    if (n >= 1e3) { const k = f(n / 1e3); return k + (Number(k) >= 3 && Number(k) <= 10 && Number.isInteger(Number(k)) ? " آلاف" : " ألف"); }
     return String(n);
   }
 
@@ -639,6 +730,10 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   bindSet("maxSubs", "maxSubs", "value");
   $("duration").value = state.duration;
   bindSet("duration", "duration", "value");
+  $("minViews").value = state.minViews;
+  bindSet("minViews", "minViews", "value");
+  $("maxViews").value = state.maxViews;
+  bindSet("maxViews", "maxViews", "value");
   $("lookback").value = state.lookback;
   bindSet("lookback", "lookback", "value");
   $("pages").value = state.pages;
@@ -654,6 +749,8 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   bindSet("muted", "muted", "value");
   $("hiddenNote").onclick = () => { state.showHidden = !state.showHidden; renderList(); };
   $("list").addEventListener("click", (e) => {
+    const pb = e.target.closest("[data-play]");
+    if (pb) { e.preventDefault(); startPreview(decodeURIComponent(pb.dataset.play)); return; }
     const b = e.target.closest("[data-block]"); if (!b) return;
     e.preventDefault(); e.stopPropagation();
     state.blocked[b.dataset.block] = b.dataset.name; store.set("blocked", state.blocked);
