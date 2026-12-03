@@ -87,6 +87,16 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
 .chan { font-size: .82rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .when { font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .when .ago { color: var(--ok); font-weight: 500; }
+.divider { height: 1px; background: var(--line); }
+.sub-h { margin: 0; font-size: 1rem; }
+.check { display: flex; align-items: center; gap: 8px; font-size: .92rem; color: var(--fg); margin: 0; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.hidden-note { font: inherit; font-size: .85rem; color: var(--muted); background: none; border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; text-align: start; }
+.vid.spam { opacity: .55; }
+.why { font-size: .72rem; color: var(--accent); }
+.block-btn { font: inherit; font-size: .75rem; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; cursor: pointer; }
+.subs { color: var(--fg); }
+.views { color: var(--fg); font-weight: 500; }
 .tag { font-size: .72rem; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; }
 .new-badge { font-size: .72rem; background: var(--accent); color: #fff; border-radius: 6px; padding: 0 6px; }
 .empty { text-align: center; color: var(--muted); padding: 32px 12px; font-size: .95rem; }
@@ -136,6 +146,52 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
         </div>
       </div>
       <p class="hint">كل بحث يستهلك 100 من الحد اليومي (10,000)، يعني تقريبًا 100 بحث في اليوم لكل الكلمات مع بعض. "تلقائي" يوزعها على اليوم كامل.</p>
+
+      <div class="divider"></div>
+      <h3 class="sub-h">فلتر السبام</h3>
+      <div class="two">
+        <div>
+          <label for="spamLevel">فلتر العناوين</label>
+          <select id="spamLevel">
+            <option value="off">مطفي</option>
+            <option value="normal">عادي</option>
+            <option value="strict">قوي</option>
+          </select>
+        </div>
+        <div>
+          <label for="minSubs">أقل عدد مشتركين</label>
+          <select id="minSubs">
+            <option value="0">بدون حد</option>
+            <option value="100">100</option>
+            <option value="1000">1,000</option>
+            <option value="10000">10 آلاف</option>
+            <option value="100000">100 ألف</option>
+          </select>
+        </div>
+        <div>
+          <label for="maxSubs">أكثر عدد مشتركين</label>
+          <select id="maxSubs">
+            <option value="0">بدون حد</option>
+            <option value="10000">10 آلاف</option>
+            <option value="50000">50 ألف</option>
+            <option value="100000">100 ألف</option>
+            <option value="500000">500 ألف</option>
+            <option value="1000000">مليون</option>
+          </select>
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" id="hideShorts"> إخفاء الشورتس</label>
+      <label class="check"><input type="checkbox" id="hideHiddenSubs"> إخفاء القنوات اللي مخفية مشتركينها</label>
+      <div>
+        <label for="muted">كلمات تخفي المقطع إذا كانت في العنوان أو اسم القناة</label>
+        <input type="text" id="muted" placeholder="مثال: بث مباشر، تجميعة، 24/7" autocomplete="off">
+        <p class="hint">افصل بينها بفاصلة.</p>
+      </div>
+      <div>
+        <label>القنوات المحظورة</label>
+        <div class="chips" id="blockedList"></div>
+        <p class="hint" id="blockedHint">لحظر قناة اضغط "حظر القناة" تحت أي مقطع لها.</p>
+      </div>
     </div>
 
     <div class="row">
@@ -151,6 +207,7 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
       <h2>آخر المقاطع</h2>
       <button class="icon-btn" id="clearBtn" type="button">مسح القائمة</button>
     </div>
+    <button class="hidden-note" id="hiddenNote" type="button" hidden></button>
     <div id="list" class="feed"></div>
   </section>
 </div>
@@ -175,6 +232,15 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
     lang: store.get("lang", ""),
     videos: store.get("videos", []),        // [{id,title,channel,publishedAt,thumb,q,foundAt}]
     quota: store.get("quota", { day: "", used: 0 }),
+    channels: store.get("channels", {}),     // {channelId: {subs, at}}
+    spamLevel: store.get("spamLevel", "normal"),
+    minSubs: store.get("minSubs", "0"),
+    maxSubs: store.get("maxSubs", "0"),
+    hideShorts: store.get("hideShorts", false),
+    hideHiddenSubs: store.get("hideHiddenSubs", false),
+    muted: store.get("muted", ""),
+    blocked: store.get("blocked", {}),       // {channelId: name}
+    showHidden: false,
     lastRun: store.get("lastRun", 0)
   };
   let running = false, timer = null, busy = false, wakeLock = null, lastSeenAt = Date.now();
@@ -218,30 +284,144 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
     const parts = [];
     parts.push(running ? `<span>شغال، كل <b>${intervalMin()}</b> دقيقة</span>` : `<span>متوقف</span>`);
     if (state.lastRun) parts.push(`<span>آخر بحث: <b>${esc(clock(new Date(state.lastRun).toISOString()))}</b></span>`);
-    parts.push(`<span>استهلاك اليوم: <b>${used / 100}</b> من ~100 بحث</span>`);
+    parts.push(`<span>استهلاك اليوم: <b>${Math.round(used / 100)}</b> من ~100 بحث</span>`);
     $("status").innerHTML = parts.join("");
     $("dot").classList.toggle("live", running);
     $("startBtn").textContent = running ? "أوقف المتابعة" : "ابدأ المتابعة";
   }
   function renderList() {
     const list = $("list");
-    const vids = [...state.videos].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    const all = [...state.videos].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    all.forEach((v) => v._hide = hideReason(v));
+    const hiddenCount = all.filter((v) => v._hide).length;
+    const note = $("hiddenNote");
+    note.hidden = !hiddenCount;
+    note.textContent = state.showHidden ? `تعرض الحين ${hiddenCount} مقطع مخفي بالفلتر، اضغط عشان ترجع تخفيها` : `مخفي ${hiddenCount} مقطع بالفلتر، اضغط عشان تشوفها`;
+    const vids = state.showHidden ? all : all.filter((v) => !v._hide);
+    if (!vids.length && hiddenCount) { list.innerHTML = `<div class="empty">كل المقاطع الجديدة انفلترت كسبام.</div>`; return; }
     if (!vids.length) {
       list.innerHTML = `<div class="empty">${state.queries.length ? "اضغط \"ابدأ المتابعة\" وبتطلع هنا أحدث المقاطع أول ما تنزل." : "أضف كلمة بحث، وحط مفتاحك من الإعدادات، وابدأ."}</div>`;
       return;
     }
     list.innerHTML = vids.map((v) => {
       const fresh = v.foundAt > lastSeenAt - 1000 && v.isNew;
-      return `<a class="vid${fresh ? " fresh" : ""}" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener">
+      return `<a class="vid${fresh ? " fresh" : ""}${v._hide ? " spam" : ""}" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener">
         <img class="thumb" src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg" alt="" loading="lazy">
         <div class="meta">
           <div class="title">${esc(v.title)}</div>
-          <div class="chan">${esc(v.channel)}</div>
-          <div class="when"><span class="ago" data-t="${esc(v.publishedAt)}">${ago(v.publishedAt)}</span><span>${esc(clock(v.publishedAt))}</span>${state.queries.length > 1 ? `<span class="tag">${esc(v.q)}</span>` : ""}${fresh ? `<span class="new-badge">جديد</span>` : ""}</div>
+          <div class="chan">${esc(v.channel)}${subsTxt(v)}</div>
+          <div class="when"><span class="ago" data-t="${esc(v.publishedAt)}">${ago(v.publishedAt)}</span><span>${esc(clock(v.publishedAt))}</span>${v.views != null && !isNaN(v.views) ? `<span class="views">${esc(num(v.views))} مشاهدة</span>` : ""}${state.queries.length > 1 ? `<span class="tag">${esc(v.q)}</span>` : ""}${fresh ? `<span class="new-badge">جديد</span>` : ""}</div>
+          <div class="when">${v._hide ? `<span class="why">مخفي: ${esc(v._hide)}</span>` : ""}${v.channelId && !state.blocked[v.channelId] ? `<button class="block-btn" type="button" data-block="${esc(v.channelId)}" data-name="${esc(v.channel)}">حظر القناة</button>` : ""}</div>
         </div></a>`;
     }).join("");
   }
+  function subsTxt(v) {
+    const c = state.channels[v.channelId];
+    if (!c) return "";
+    return c.subs == null ? ` · <span class="subs">المشتركين مخفيين</span>` : ` · <span class="subs">${esc(num(c.subs))} مشترك</span>`;
+  }
   function tickAgo() { document.querySelectorAll(".ago[data-t]").forEach((el) => el.textContent = ago(el.dataset.t)); }
+
+  // ---------- stats: views + subscribers (each call costs only 1 unit for up to 50 items) ----------
+  async function ytGet(endpoint, params) {
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/${endpoint}?` + new URLSearchParams({ ...params, key: state.key }));
+    quotaUsed(); state.quota.used += 1; store.set("quota", state.quota);
+    if (!r.ok) throw new Error(r.status);
+    return (await r.json()).items || [];
+  }
+  async function fetchStats() {
+    try {
+      // views: refresh the newest 50 every round so the numbers stay current
+      const top = state.videos.slice(0, 50);
+      if (top.length) {
+        const items = await ytGet("videos", { part: "statistics,contentDetails", id: top.map((v) => v.id).join(",") });
+        const byId = Object.fromEntries(items.map((i) => [i.id, i]));
+        for (const v of top) {
+          const it = byId[v.id]; if (!it) continue;
+          v.views = Number(it.statistics?.viewCount ?? NaN);
+          if (it.contentDetails?.duration) v.dur = isoSecs(it.contentDetails.duration);
+        }
+      }
+      // subscribers: per channel, refreshed at most every 6 hours
+      const need = [...new Set(state.videos.slice(0, 100).map((v) => v.channelId).filter(Boolean))]
+        .filter((c) => !state.channels[c] || Date.now() - state.channels[c].at > 6 * 3600e3).slice(0, 50);
+      if (need.length) {
+        const items = await ytGet("channels", { part: "statistics", id: need.join(",") });
+        for (const i of items) state.channels[i.id] = {
+          subs: i.statistics.hiddenSubscriberCount ? null : Number(i.statistics.subscriberCount), at: Date.now()
+        };
+        const ids = new Set(state.videos.map((v) => v.channelId));
+        for (const c of Object.keys(state.channels)) if (!ids.has(c)) delete state.channels[c];
+        store.set("channels", state.channels);
+      }
+    } catch (e) { /* stats are a bonus; the list still works without them */ }
+  }
+  function isoSecs(d) {
+    const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d) || [];
+    return (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0);
+  }
+
+  // ---------- spam filter ----------
+  const SPAM_WORDS = [
+    "#viral", "#fyp", "#foryou", "#trending", "#explore", "#shortsfeed", "#viralvideo", "#ytshorts", "#youtubeshorts",
+    "subscribe", "sub4sub", "like and share", "free robux", "free money", "giveaway", "click here", "link in bio", "watch till end", "100% real",
+    "اشترك", "اشتركو", "لايك", "تفعيل الجرس", "فعل الجرس", "لا تنسى الاشتراك", "شاهد للنهاية", "شاهد حتى النهاية", "صدمة", "لن تصدق", "فضيحة", "عاجل عاجل", "ترند", "اكسبلور", "رابح", "اربح"
+  ];
+  const EMOJI = /\p{Extended_Pictographic}/gu;
+  function spamReasons(v) {
+    const t = v.title || "", low = t.toLowerCase(), why = [];
+    const tags = (t.match(/#[^\s#]+/g) || []).length;
+    if (tags >= 3) why.push("هاشتاقات كثيرة");
+    const words = SPAM_WORDS.filter((w) => low.includes(w));
+    if (words.length) why.push("كلمات سبام");
+    if (words.length >= 2) why.push("كلمات سبام كثيرة");
+    if ((t.match(EMOJI) || []).length >= 4) why.push("إيموجي كثير");
+    const latin = t.replace(/[^A-Za-z]/g, "");
+    if (latin.length >= 15 && latin.replace(/[^A-Z]/g, "").length / latin.length > 0.7) why.push("حروف كبيرة كثيرة");
+    if (/([!?؟])\1{2,}/.test(t) || /(.)\1{4,}/u.test(t)) why.push("تكرار رموز");
+    return why;
+  }
+  function hideReason(v) {
+    if (state.blocked[v.channelId]) return "قناة محظورة";
+    const muted = state.muted.split(/[,،]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const hay = (v.title + " " + v.channel).toLowerCase();
+    const mw = muted.find((w) => hay.includes(w));
+    if (mw) return `كلمة مخفية: ${mw}`;
+    if (state.hideShorts && ((v.dur != null && v.dur > 0 && v.dur <= 60) || /#shorts?\b/i.test(v.title))) return "شورتس";
+    const c = state.channels[v.channelId];
+    if (c) {
+      if (c.subs == null && state.hideHiddenSubs) return "مشتركين مخفيين";
+      if (c.subs != null && c.subs < Number(state.minSubs)) return "مشتركين قليل";
+      if (c.subs != null && Number(state.maxSubs) > 0 && c.subs > Number(state.maxSubs)) return "قناة كبيرة";
+    }
+    if (state.spamLevel !== "off") {
+      const why = spamReasons(v);
+      const limit = state.spamLevel === "strict" ? 1 : 2;
+      if (why.length >= limit) return why.filter((w) => w !== "كلمات سبام كثيرة").slice(0, 2).join("، ");
+    }
+    return "";
+  }
+  function renderBlocked() {
+    const box = $("blockedList"); box.innerHTML = "";
+    const ids = Object.keys(state.blocked);
+    $("blockedHint").hidden = ids.length > 0;
+    for (const id of ids) {
+      const el = document.createElement("span"); el.className = "chip";
+      const t = document.createElement("span"); t.textContent = state.blocked[id];
+      const b = document.createElement("button"); b.type = "button"; b.textContent = "×"; b.setAttribute("aria-label", "إلغاء حظر " + state.blocked[id]);
+      b.onclick = () => { delete state.blocked[id]; store.set("blocked", state.blocked); renderBlocked(); renderList(); };
+      el.append(t, b); box.append(el);
+    }
+  }
+
+  function num(n) {
+    if (n == null || isNaN(n)) return "";
+    const f = (x) => (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10).toString();
+    if (n >= 1e9) return f(n / 1e9) + " مليار";
+    if (n >= 1e6) return f(n / 1e6) + " مليون";
+    if (n >= 1e3) return f(n / 1e3) + " ألف";
+    return String(n);
+  }
 
   // ---------- search ----------
   async function searchOnce() {
@@ -271,7 +451,7 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
         for (const it of data.items || []) {
           const id = it.id?.videoId; if (!id || known.has(id)) continue;
           known.add(id); added++;
-          state.videos.push({ id, title: decode(it.snippet.title), channel: decode(it.snippet.channelTitle), publishedAt: it.snippet.publishedAt, q, foundAt: Date.now(), isNew: !firstLoad });
+          state.videos.push({ id, title: decode(it.snippet.title), channel: decode(it.snippet.channelTitle), channelId: it.snippet.channelId, publishedAt: it.snippet.publishedAt, q, foundAt: Date.now(), isNew: !firstLoad });
         }
       } catch (e) {
         showMsg("ما قدرت أوصل ليوتيوب. تأكد من الإنترنت.");
@@ -281,6 +461,7 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
     state.videos.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
     state.videos = state.videos.slice(0, KEEP);
     state.lastRun = Date.now();
+    await fetchStats();
     store.set("videos", state.videos); store.set("lastRun", state.lastRun);
     busy = false;
     if (added && document.title.indexOf("(") !== 0 && document.hidden) document.title = `(${added}) أحدث يوتيوب`;
@@ -326,7 +507,29 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
   $("lang").onchange = () => { state.lang = $("lang").value; store.set("lang", state.lang); };
   $("startBtn").onclick = () => running ? stop() : start();
   $("nowBtn").onclick = () => { state.key = $("key").value.trim() || state.key; store.set("key", state.key); searchOnce().then(schedule); };
-  $("clearBtn").onclick = () => { state.videos = []; store.set("videos", []); renderList(); };
+  // filter settings
+  $("spamLevel").value = state.spamLevel;
+  $("minSubs").value = state.minSubs;
+  $("hideShorts").checked = state.hideShorts;
+  $("hideHiddenSubs").checked = state.hideHiddenSubs;
+  $("muted").value = state.muted;
+  const bindSet = (id, key, prop) => $(id).addEventListener("change", () => { state[key] = $(id)[prop]; store.set(key, state[key]); renderList(); });
+  bindSet("spamLevel", "spamLevel", "value");
+  bindSet("minSubs", "minSubs", "value");
+  $("maxSubs").value = state.maxSubs;
+  bindSet("maxSubs", "maxSubs", "value");
+  bindSet("hideShorts", "hideShorts", "checked");
+  bindSet("hideHiddenSubs", "hideHiddenSubs", "checked");
+  bindSet("muted", "muted", "value");
+  $("hiddenNote").onclick = () => { state.showHidden = !state.showHidden; renderList(); };
+  $("list").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-block]"); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    state.blocked[b.dataset.block] = b.dataset.name; store.set("blocked", state.blocked);
+    renderBlocked(); renderList();
+  });
+
+  $("clearBtn").onclick =() => { state.videos = []; store.set("videos", []); renderList(); };
 
   // لما ترجع للصفحة: يبحث على طول إذا فات وقته، ويرجع يمنع قفل الشاشة
   document.addEventListener("visibilitychange", () => {
@@ -338,7 +541,7 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
   setInterval(tickAgo, 30e3);
 
   if (!state.key) openSettings(true);
-  renderChips(); renderList(); renderStatus();
+  renderChips(); renderBlocked(); renderList(); renderStatus();
   if (store.get("running", false)) start();
 })();
 </script>
