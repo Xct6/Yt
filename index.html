@@ -199,7 +199,10 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       <p class="hint">كل بحث يستهلك 100 من الحد اليومي (10,000)، يعني تقريبًا 100 بحث في اليوم لكل الكلمات مع بعض. "تلقائي" يوزعها على اليوم كامل.</p>
 
       <div class="divider"></div>
-      <h3 class="sub-h">فلتر السبام</h3>
+      <div class="row" style="justify-content: space-between; align-items: center;">
+        <h3 class="sub-h">فلتر السبام</h3>
+        <button class="icon-btn" id="resetFilters" type="button">رجّع الفلاتر للأساس</button>
+      </div>
       <div class="two">
         <div>
           <label for="spamLevel">فلتر العناوين</label>
@@ -262,6 +265,19 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
         </div>
       </div>
       <p class="hint">المقاطع الجديدة مرة مشاهداتها قليلة، فالحد الأدنى ممكن يخفيها أول ما تنزل، وترجع تطلع لما توصل للحد.</p>
+      <div class="two">
+        <div>
+          <label for="onlyCountry">قنوات من دولة</label>
+          <select id="onlyCountry"><option value="">أي دولة</option><option value="US">أمريكا</option><option value="CA">كندا</option><option value="GB">بريطانيا</option><option value="AU">أستراليا</option><option value="SA">السعودية</option><option value="AE">الإمارات</option><option value="KW">الكويت</option><option value="QA">قطر</option><option value="BH">البحرين</option><option value="OM">عمان</option><option value="EG">مصر</option><option value="JO">الأردن</option><option value="MA">المغرب</option><option value="IN">الهند</option><option value="PK">باكستان</option><option value="BD">بنغلاديش</option><option value="ID">إندونيسيا</option><option value="PH">الفلبين</option><option value="NG">نيجيريا</option><option value="BR">البرازيل</option><option value="TR">تركيا</option><option value="DE">ألمانيا</option><option value="FR">فرنسا</option></select>
+        </div>
+        <div>
+          <label for="exCountry">استبعاد قنوات من</label>
+          <select id="exCountry"><option value="">ولا دولة</option><option value="US">أمريكا</option><option value="CA">كندا</option><option value="GB">بريطانيا</option><option value="AU">أستراليا</option><option value="SA">السعودية</option><option value="AE">الإمارات</option><option value="KW">الكويت</option><option value="QA">قطر</option><option value="BH">البحرين</option><option value="OM">عمان</option><option value="EG">مصر</option><option value="JO">الأردن</option><option value="MA">المغرب</option><option value="IN">الهند</option><option value="PK">باكستان</option><option value="BD">بنغلاديش</option><option value="ID">إندونيسيا</option><option value="PH">الفلبين</option><option value="NG">نيجيريا</option><option value="BR">البرازيل</option><option value="TR">تركيا</option><option value="DE">ألمانيا</option><option value="FR">فرنسا</option></select>
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" id="hideNoCountry"> إخفاء القنوات اللي ما حددت دولتها</label>
+      <label class="check"><input type="checkbox" id="onlyArEn"> إخفاء العناوين بغير العربي والإنجليزي</label>
+      <p class="hint">دولة القناة يحددها صاحبها بنفسه، وقنوات كثيرة ما تحددها، فهذي تطلع لك إلا إذا فعّلت إخفاءها.</p>
       <label class="check"><input type="checkbox" id="hideShorts"> إخفاء الشورتس</label>
       <label class="check"><input type="checkbox" id="hideHiddenSubs"> إخفاء القنوات اللي مخفية مشتركينها</label>
       <div>
@@ -340,6 +356,10 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     view: "live",
     hideShorts: store.get("hideShorts", false),
     hideHiddenSubs: store.get("hideHiddenSubs", false),
+    onlyCountry: store.get("onlyCountry", ""),
+    exCountry: store.get("exCountry", ""),
+    hideNoCountry: store.get("hideNoCountry", false),
+    onlyArEn: store.get("onlyArEn", false),
     muted: store.get("muted", ""),
     blocked: store.get("blocked", {}),       // {channelId: name}
     showHidden: false,
@@ -407,7 +427,11 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     const hiddenCount = all.filter((v) => v._hide).length;
     const note = $("hiddenNote");
     note.hidden = !hiddenCount;
-    note.textContent = state.showHidden ? `تعرض الحين ${hiddenCount} مقطع مخفي بالفلتر، اضغط عشان ترجع تخفيها` : `مخفي ${hiddenCount} مقطع بالفلتر، اضغط عشان تشوفها`;
+    // يوضح ليش انخفت: كم مقطع لكل سبب
+    const counts = {};
+    for (const v of all) if (v._hide) { const k = v._hide.split("،")[0].replace(/^كلمة مخفية: .*/, "كلمة مخفية"); counts[k] = (counts[k] || 0) + 1; }
+    const why = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} (${n})`).join("، ");
+    note.textContent = (state.showHidden ? `تعرض الحين ${hiddenCount} مقطع مخفي، اضغط عشان ترجع تخفيها` : `مخفي ${hiddenCount} من ${all.length} مقطع، اضغط عشان تشوفها`) + (why ? `. الأسباب: ${why}` : "");
     const vids = state.showHidden ? all : all.filter((v) => !v._hide);
     if (!vids.length && hiddenCount) { list.innerHTML = `<div class="empty">كل المقاطع انخفت بالفلتر.</div>`; return; }
     if (!vids.length && inRange) { list.innerHTML = `<div class="empty">${rangeBusy ? "قاعد يدور…" : "ما لقيت مقاطع في هالفترة."}</div>`; return; }
@@ -499,11 +523,11 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       }
       // subscribers: per channel, refreshed at most every 6 hours
       const need = [...new Set(list.slice(0, 200).map((v) => v.channelId).filter(Boolean))]
-        .filter((c) => !state.channels[c] || Date.now() - state.channels[c].at > 6 * 3600e3);
+        .filter((c) => !state.channels[c] || !("country" in state.channels[c]) || Date.now() - state.channels[c].at > 6 * 3600e3);
       for (let s = 0; s < need.length; s += 50) {
-        const items = await ytGet("channels", { part: "statistics", id: need.slice(s, s + 50).join(",") });
+        const items = await ytGet("channels", { part: "snippet,statistics", id: need.slice(s, s + 50).join(",") });
         for (const i of items) state.channels[i.id] = {
-          subs: i.statistics.hiddenSubscriberCount ? null : Number(i.statistics.subscriberCount), at: Date.now()
+          subs: i.statistics.hiddenSubscriberCount ? null : Number(i.statistics.subscriberCount), country: i.snippet?.country || null, at: Date.now()
         };
       }
       if (need.length) {
@@ -552,6 +576,19 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       const ok = state.duration === "short" ? v.dur < 240 : state.duration === "medium" ? v.dur >= 240 && v.dur <= 1200 : v.dur > 1200;
       if (!ok) return "طوله ما يناسب اختيارك";
     }
+    if (state.onlyArEn) {
+      const letters = v.title.replace(/[\s\d\p{P}\p{S}\p{Extended_Pictographic}]/gu, "");
+      const other = letters.replace(/[A-Za-z\u00C0-\u024F\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/g, "");
+      if (letters.length && other.length / letters.length > 0.3) return "لغة ثانية";
+    }
+    {
+      const cc = state.channels[v.channelId];
+      if (cc && "country" in cc) {
+        if (!cc.country && state.hideNoCountry) return "دولة القناة غير محددة";
+        if (cc.country && state.onlyCountry && cc.country !== state.onlyCountry) return "قناة من دولة ثانية";
+        if (cc.country && state.exCountry && cc.country === state.exCountry) return "دولة مستبعدة";
+      }
+    }
     if (state.hideShorts &&((v.dur != null && v.dur > 0 && v.dur <= 60) || /#shorts?\b/i.test(v.title))) return "شورتس";
     const c = state.channels[v.channelId];
     if (c) {
@@ -599,6 +636,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       const p = new URLSearchParams({ part: "snippet", q: buildQ(q), type: "video", order: "date", maxResults: "50", publishedAfter: isoZ(after), key: state.key });
       if (before) p.set("publishedBefore", isoZ(before));
       if (state.lang) p.set("relevanceLanguage", state.lang);
+      if (state.onlyCountry) p.set("regionCode", state.onlyCountry);
       if (state.duration !== "any") p.set("videoDuration", state.duration);
       if (token) p.set("pageToken", token);
       let r, data;
@@ -657,7 +695,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     let added = 0;
     const firstLoad = state.videos.length === 0;
     // أول بحث (أو بعد تغيير الإعدادات) يجمع العدد كامل؛ بعدها كل جولة تكفيها صفحة وحدة لأن الجديد يطلع أول
-    const sig = [state.lookback, state.pages, state.queries.join("|"), state.duration, state.lang].join("~");
+    const sig = [state.lookback, state.pages, state.queries.join("|"), state.duration, state.lang, state.onlyCountry].join("~");
     const full = firstLoad || state.fullSig !== sig;
     const target = full ? Number(state.pages) * 50 : 0;
     for (const q of state.queries) {
@@ -778,8 +816,17 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   $("rangeBtn").onclick = searchRange;
   $("backLive").onclick = () => { state.view = "live"; state.showHidden = false; renderList(); };
   bindSet("hideShorts", "hideShorts", "checked");
+  $("onlyCountry").value = state.onlyCountry; bindSet("onlyCountry", "onlyCountry", "value");
+  $("exCountry").value = state.exCountry; bindSet("exCountry", "exCountry", "value");
+  $("hideNoCountry").checked = state.hideNoCountry; bindSet("hideNoCountry", "hideNoCountry", "checked");
+  $("onlyArEn").checked = state.onlyArEn; bindSet("onlyArEn", "onlyArEn", "checked");
   bindSet("hideHiddenSubs", "hideHiddenSubs", "checked");
   bindSet("muted", "muted", "value");
+  $("resetFilters").onclick = () => {
+    const d = { spamLevel: "normal", minSubs: "0", maxSubs: "0", minViews: "0", maxViews: "0", duration: "any", hideShorts: false, hideHiddenSubs: false, onlyCountry: "", exCountry: "", hideNoCountry: false, onlyArEn: false };
+    for (const [k, v] of Object.entries(d)) { state[k] = v; store.set(k, v); const el = $(k); if (el) el[typeof v === "boolean" ? "checked" : "value"] = v; }
+    renderList(); showMsg("رجعت الفلاتر للأساس. الكلمات المخفية والقنوات المحظورة ما تغيرت.");
+  };
   $("hiddenNote").onclick = () => { state.showHidden = !state.showHidden; renderList(); };
   $("list").addEventListener("click", (e) => {
     const pb = e.target.closest("[data-play]");
