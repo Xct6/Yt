@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="أحدث يوتيوب">
+<meta name="theme-color" content="#f5f3f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141210" media="(prefers-color-scheme: dark)">
+<title>أحدث يوتيوب</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap">
+<style>
+/* Layout: one narrow column — controls card on top, live feed of newest uploads below. */
+:root {
+  --bg: #f5f3f0;
+  --surface: #ffffff;
+  --fg: #1c1917;
+  --muted: #6f6660;
+  --line: #e4ded8;
+  --accent: #d6281c;
+  --accent-soft: #fbe7e4;
+  --ok: #1f7a4a;
+  --font: "IBM Plex Sans Arabic", -apple-system, "SF Arabic", "Geeza Pro", Tahoma, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141210; --surface: #1e1b19; --fg: #f1ece7; --muted: #a39890;
+    --line: #322d29; --accent: #ff5a4a; --accent-soft: #3a1c18; --ok: #4cc286;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font);
+  font-size: 16px; line-height: 1.55;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  -webkit-text-size-adjust: 100%;
+}
+.wrap { max-width: 640px; margin: 0 auto; display: grid; gap: 16px; padding-top: 12px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h1 { font-size: 1.35rem; margin: 0; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.live { background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .dot.live { animation: none; } }
+.icon-btn { background: none; border: 1px solid var(--line); color: var(--fg); border-radius: 10px; padding: 6px 12px; font: inherit; font-size: .9rem; cursor: pointer; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
+label { font-size: .85rem; color: var(--muted); display: block; margin-bottom: 4px; }
+input[type=text], input[type=password], select {
+  width: 100%; font: inherit; font-size: 16px; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+}
+input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.row { display: flex; gap: 8px; }
+.row > * { min-width: 0; }
+.grow { flex: 1; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-soft); color: var(--fg); border-radius: 999px; padding: 4px 6px 4px 12px; font-size: .9rem; }
+.chip button { border: none; background: none; color: var(--muted); font-size: 1rem; cursor: pointer; padding: 0 4px; line-height: 1; }
+.btn { font: inherit; font-weight: 500; border-radius: 10px; padding: 10px 16px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn:disabled { opacity: .5; cursor: default; }
+.settings { display: grid; gap: 12px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hint { font-size: .8rem; color: var(--muted); margin: 0; }
+.status { font-size: .85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; font-variant-numeric: tabular-nums; }
+.status b { color: var(--fg); font-weight: 500; }
+.msg { font-size: .9rem; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); }
+
+.feed { display: grid; gap: 10px; }
+.feed-head { display: flex; justify-content: space-between; align-items: baseline; }
+.feed-head h2 { font-size: 1rem; margin: 0; }
+.vid { display: grid; grid-template-columns: 128px 1fr; gap: 12px; text-decoration: none; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px; position: relative; }
+.vid.fresh { border-color: var(--accent); }
+.thumb { width: 128px; aspect-ratio: 16/9; max-width: 100%; border-radius: 8px; object-fit: cover; background: var(--line); display: block; }
+.meta { min-width: 0; display: grid; align-content: start; gap: 2px; }
+.title { font-weight: 500; font-size: .95rem; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.chan { font-size: .82rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.when { font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.when .ago { color: var(--ok); font-weight: 500; }
+.tag { font-size: .72rem; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; }
+.new-badge { font-size: .72rem; background: var(--accent); color: #fff; border-radius: 6px; padding: 0 6px; }
+.empty { text-align: center; color: var(--muted); padding: 32px 12px; font-size: .95rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="dot" id="dot"></span>أحدث يوتيوب</h1>
+    <button class="icon-btn" id="toggleSettings" type="button">الإعدادات</button>
+  </header>
+
+  <section class="panel">
+    <div>
+      <label for="q">كلمة البحث</label>
+      <form class="row" id="addForm">
+        <input class="grow" type="text" id="q" placeholder="اكتب كلمة أو موضوع" autocomplete="off" enterkeyhint="done">
+        <button class="btn" type="submit">إضافة</button>
+      </form>
+    </div>
+    <div class="chips" id="chips"></div>
+
+    <div class="settings" id="settings" hidden>
+      <div>
+        <label for="key">مفتاح YouTube API</label>
+        <input type="password" id="key" placeholder="AIza…" autocomplete="off" spellcheck="false" dir="ltr">
+        <p class="hint">ينحفظ في جوالك بس، داخل هالمتصفح.</p>
+      </div>
+      <div class="two">
+        <div>
+          <label for="interval">البحث كل</label>
+          <select id="interval">
+            <option value="auto">تلقائي (آمن)</option>
+            <option value="5">5 دقايق</option>
+            <option value="10">10 دقايق</option>
+            <option value="15">15 دقيقة</option>
+            <option value="30">30 دقيقة</option>
+          </select>
+        </div>
+        <div>
+          <label for="lang">اللغة</label>
+          <select id="lang">
+            <option value="">أي لغة</option>
+            <option value="ar">عربي</option>
+            <option value="en">إنجليزي</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint">كل بحث يستهلك 100 من الحد اليومي (10,000)، يعني تقريبًا 100 بحث في اليوم لكل الكلمات مع بعض. "تلقائي" يوزعها على اليوم كامل.</p>
+    </div>
+
+    <div class="row">
+      <button class="btn primary grow" id="startBtn" type="button">ابدأ المتابعة</button>
+      <button class="btn" id="nowBtn" type="button">ابحث الحين</button>
+    </div>
+    <div class="status" id="status"></div>
+    <div class="msg" id="msg" hidden></div>
+  </section>
+
+  <section class="feed">
+    <div class="feed-head">
+      <h2>آخر المقاطع</h2>
+      <button class="icon-btn" id="clearBtn" type="button">مسح القائمة</button>
+    </div>
+    <div id="list" class="feed"></div>
+  </section>
+</div>
+
+<script>
+(function () {
+  const API = "https://www.googleapis.com/youtube/v3/search";
+  const SAFE_PER_DAY = 95;
+  const LOOKBACK_MIN = 180;   // يرجع 3 ساعات عشان يلقط المقاطع اللي تأخر يوتيوب في إضافتها
+  const KEEP = 300;
+
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem("ytl_" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem("ytl_" + k, JSON.stringify(v)); } catch {} }
+  };
+
+  let state = {
+    key: store.get("key", ""),
+    queries: store.get("queries", []),
+    interval: store.get("interval", "auto"),
+    lang: store.get("lang", ""),
+    videos: store.get("videos", []),        // [{id,title,channel,publishedAt,thumb,q,foundAt}]
+    quota: store.get("quota", { day: "", used: 0 }),
+    lastRun: store.get("lastRun", 0)
+  };
+  let running = false, timer = null, busy = false, wakeLock = null, lastSeenAt = Date.now();
+
+  // ---------- helpers ----------
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const decode = (s) => { const t = document.createElement("textarea"); t.innerHTML = s; return t.value; };
+  // حصة يوتيوب تتصفر منتصف الليل بتوقيت المحيط الهادئ
+  const ptDay = () => new Date(Date.now() - 8 * 3600e3).toISOString().slice(0, 10);
+  function quotaUsed() { if (state.quota.day !== ptDay()) state.quota = { day: ptDay(), used: 0 }; return state.quota.used; }
+  function intervalMin() {
+    if (state.interval !== "auto") return Number(state.interval);
+    const n = Math.max(1, state.queries.length);
+    return Math.ceil(n * 1440 / SAFE_PER_DAY);
+  }
+  function ago(iso) {
+    const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+    if (s < 60) return "قبل أقل من دقيقة";
+    const m = Math.floor(s / 60);
+    if (m < 60) return m === 1 ? "قبل دقيقة" : m === 2 ? "قبل دقيقتين" : `قبل ${m} دقيقة`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return h === 1 ? `قبل ساعة${m % 60 ? " و" + (m % 60) + " د" : ""}` : `قبل ${h} ساعات`;
+    return `قبل ${Math.floor(h / 24)} يوم`;
+  }
+  const clock = (iso) => new Date(iso).toLocaleTimeString("ar-SA-u-nu-latn", { hour: "numeric", minute: "2-digit" });
+  function showMsg(t) { const m = $("msg"); m.hidden = !t; m.textContent = t || ""; }
+
+  // ---------- render ----------
+  function renderChips() {
+    const c = $("chips"); c.innerHTML = "";
+    state.queries.forEach((q, i) => {
+      const el = document.createElement("span"); el.className = "chip";
+      const t = document.createElement("span"); t.textContent = q;
+      const b = document.createElement("button"); b.type = "button"; b.setAttribute("aria-label", "حذف " + q); b.textContent = "×";
+      b.onclick = () => { state.queries.splice(i, 1); store.set("queries", state.queries); renderChips(); renderStatus(); };
+      el.append(t, b); c.append(el);
+    });
+  }
+  function renderStatus() {
+    const used = quotaUsed();
+    const parts = [];
+    parts.push(running ? `<span>شغال، كل <b>${intervalMin()}</b> دقيقة</span>` : `<span>متوقف</span>`);
+    if (state.lastRun) parts.push(`<span>آخر بحث: <b>${esc(clock(new Date(state.lastRun).toISOString()))}</b></span>`);
+    parts.push(`<span>استهلاك اليوم: <b>${used / 100}</b> من ~100 بحث</span>`);
+    $("status").innerHTML = parts.join("");
+    $("dot").classList.toggle("live", running);
+    $("startBtn").textContent = running ? "أوقف المتابعة" : "ابدأ المتابعة";
+  }
+  function renderList() {
+    const list = $("list");
+    const vids = [...state.videos].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    if (!vids.length) {
+      list.innerHTML = `<div class="empty">${state.queries.length ? "اضغط \"ابدأ المتابعة\" وبتطلع هنا أحدث المقاطع أول ما تنزل." : "أضف كلمة بحث، وحط مفتاحك من الإعدادات، وابدأ."}</div>`;
+      return;
+    }
+    list.innerHTML = vids.map((v) => {
+      const fresh = v.foundAt > lastSeenAt - 1000 && v.isNew;
+      return `<a class="vid${fresh ? " fresh" : ""}" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener">
+        <img class="thumb" src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg" alt="" loading="lazy">
+        <div class="meta">
+          <div class="title">${esc(v.title)}</div>
+          <div class="chan">${esc(v.channel)}</div>
+          <div class="when"><span class="ago" data-t="${esc(v.publishedAt)}">${ago(v.publishedAt)}</span><span>${esc(clock(v.publishedAt))}</span>${state.queries.length > 1 ? `<span class="tag">${esc(v.q)}</span>` : ""}${fresh ? `<span class="new-badge">جديد</span>` : ""}</div>
+        </div></a>`;
+    }).join("");
+  }
+  function tickAgo() { document.querySelectorAll(".ago[data-t]").forEach((el) => el.textContent = ago(el.dataset.t)); }
+
+  // ---------- search ----------
+  async function searchOnce() {
+    if (busy) return;
+    if (!state.key) { showMsg("حط مفتاح YouTube API من الإعدادات أول."); openSettings(true); return; }
+    if (!state.queries.length) { showMsg("أضف كلمة بحث أول."); return; }
+    busy = true; showMsg("");
+    const since = new Date(Date.now() - LOOKBACK_MIN * 60e3).toISOString().replace(/\.\d+Z$/, "Z");
+    const known = new Set(state.videos.map((v) => v.id));
+    let added = 0;
+    const firstLoad = state.videos.length === 0;
+    for (const q of state.queries) {
+      const p = new URLSearchParams({ part: "snippet", q, type: "video", order: "date", maxResults: "50", publishedAfter: since, key: state.key });
+      if (state.lang) p.set("relevanceLanguage", state.lang);
+      try {
+        const r = await fetch(API + "?" + p);
+        const data = await r.json();
+        quotaUsed(); state.quota.used += 100; store.set("quota", state.quota);
+        if (!r.ok) {
+          const reason = data?.error?.errors?.[0]?.reason || "";
+          if (reason.includes("quota")) showMsg("خلص الحد اليومي. يرجع يشتغل بعد منتصف الليل بتوقيت أمريكا (حوالي 11 الصبح عندك).");
+          else if (reason === "keyInvalid" || r.status === 400) showMsg("المفتاح غلط. تأكد إنك نسخته كامل.");
+          else if (r.status === 403) showMsg("يوتيوب رفض الطلب. تأكد إن YouTube Data API v3 مفعّلة في نفس مشروع المفتاح، وإن المفتاح ما عليه قيود تمنع المتصفح.");
+          else showMsg("خطأ من يوتيوب: " + (data?.error?.message || r.status));
+          break;
+        }
+        for (const it of data.items || []) {
+          const id = it.id?.videoId; if (!id || known.has(id)) continue;
+          known.add(id); added++;
+          state.videos.push({ id, title: decode(it.snippet.title), channel: decode(it.snippet.channelTitle), publishedAt: it.snippet.publishedAt, q, foundAt: Date.now(), isNew: !firstLoad });
+        }
+      } catch (e) {
+        showMsg("ما قدرت أوصل ليوتيوب. تأكد من الإنترنت.");
+        break;
+      }
+    }
+    state.videos.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    state.videos = state.videos.slice(0, KEEP);
+    state.lastRun = Date.now();
+    store.set("videos", state.videos); store.set("lastRun", state.lastRun);
+    busy = false;
+    if (added && document.title.indexOf("(") !== 0 && document.hidden) document.title = `(${added}) أحدث يوتيوب`;
+    renderList(); renderStatus();
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (!running) return;
+    const wait = Math.max(0, state.lastRun + intervalMin() * 60e3 - Date.now());
+    timer = setTimeout(async () => { await searchOnce(); schedule(); }, wait);
+  }
+  async function keepAwake() {
+    try { if ("wakeLock" in navigator && running && !document.hidden) wakeLock = await navigator.wakeLock.request("screen"); } catch {}
+  }
+  function start() {
+    if (!state.key) { showMsg("حط مفتاح YouTube API من الإعدادات أول."); openSettings(true); return; }
+    if (!state.queries.length) { showMsg("أضف كلمة بحث أول."); $("q").focus(); return; }
+    running = true; store.set("running", true); keepAwake();
+    renderStatus();
+    if (Date.now() - state.lastRun >= intervalMin() * 60e3) searchOnce().then(schedule); else schedule();
+  }
+  function stop() {
+    running = false; store.set("running", false); clearTimeout(timer);
+    try { wakeLock && wakeLock.release(); } catch {} wakeLock = null;
+    renderStatus();
+  }
+
+  // ---------- UI wiring ----------
+  function openSettings(force) { const s = $("settings"); s.hidden = force ? false : !s.hidden; if (!s.hidden && !state.key) $("key").focus(); }
+  $("toggleSettings").onclick = () => openSettings(false);
+  $("addForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = $("q").value.trim(); if (!v) return;
+    if (!state.queries.includes(v)) state.queries.push(v);
+    store.set("queries", state.queries); $("q").value = ""; renderChips(); renderStatus(); renderList();
+  });
+  $("key").value = state.key;
+  $("key").addEventListener("change", () => { state.key = $("key").value.trim(); store.set("key", state.key); showMsg(""); });
+  $("interval").value = state.interval;
+  $("interval").onchange = () => { state.interval = $("interval").value; store.set("interval", state.interval); renderStatus(); schedule(); };
+  $("lang").value = state.lang;
+  $("lang").onchange = () => { state.lang = $("lang").value; store.set("lang", state.lang); };
+  $("startBtn").onclick = () => running ? stop() : start();
+  $("nowBtn").onclick = () => { state.key = $("key").value.trim() || state.key; store.set("key", state.key); searchOnce().then(schedule); };
+  $("clearBtn").onclick = () => { state.videos = []; store.set("videos", []); renderList(); };
+
+  // لما ترجع للصفحة: يبحث على طول إذا فات وقته، ويرجع يمنع قفل الشاشة
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    document.title = "أحدث يوتيوب";
+    lastSeenAt = Date.now() - 1;
+    if (running) { keepAwake(); schedule(); }
+  });
+  setInterval(tickAgo, 30e3);
+
+  if (!state.key) openSettings(true);
+  renderChips(); renderList(); renderStatus();
+  if (store.get("running", false)) start();
+})();
+</script>
+</body>
+</html>
