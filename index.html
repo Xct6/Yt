@@ -591,13 +591,8 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   // ---------- search ----------
   const isoZ = (d) => d.toISOString().replace(/\.\d+Z$/, "Z");
   // يجيب نتايج كلمة وحدة، صفحة أو أكثر (كل صفحة 50 نتيجة وتكلف 100 من الحد اليومي)
-  // يضيف للبحث نفسه استثناء الكلمات المخفية والشورتس، عشان يوتيوب ما يرجعها أصلًا
-  function buildQ(q) {
-    const ex = state.muted.split(/[,،]/).map((s) => s.trim()).filter(Boolean)
-      .map((w) => /\s/.test(w) ? `-"${w.replace(/"/g, "")}"` : `-${w}`);
-    if (state.hideShorts) ex.push("-#shorts");
-    return [q, ...ex].join(" ").slice(0, 500);
-  }
+  // كلمة البحث تروح ليوتيوب مثل ما هي؛ الاستثناءات (-كلمة) كانت تخلي يوتيوب يرجّع نتايج قليلة جدًا، فالفلترة كلها صارت داخل الصفحة
+  const buildQ = (q) => q;
   async function searchQuery(q, after, before, pages, startToken) {
     const out = []; let token = startToken || "";
     for (let i = 0; i < pages; i++) {
