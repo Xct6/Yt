@@ -142,7 +142,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   </header>
   <nav class="tabs" role="tablist" aria-label="مصدر البحث">
     <button class="tab" id="tabYt" role="tab" type="button" data-tab="youtube">يوتيوب</button>
-    <button class="tab" id="tabG" role="tab" type="button" data-tab="google">قوقل</button>
+    <button class="tab" id="tabG" role="tab" type="button" data-tab="google">بحث مجاني</button>
   </nav>
 
   <section class="panel">
@@ -338,6 +338,30 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       </div>
     </details>
     <div class="g-only gpanel" id="googleBox">
+      <div class="two">
+        <div>
+          <label for="fTime">الفترة</label>
+          <select id="fTime">
+            <option value="60">آخر ساعة</option>
+            <option value="1440" selected>آخر يوم</option>
+            <option value="10080">آخر أسبوع</option>
+            <option value="43200">آخر شهر</option>
+            <option value="0">أي وقت</option>
+          </select>
+        </div>
+        <div>
+          <label for="fCount">كم نتيجة يفحص</label>
+          <select id="fCount">
+            <option value="5">100</option>
+            <option value="10" selected>200</option>
+            <option value="20">400</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn primary" id="freeBtn" type="button">ابحث</button>
+      <p class="hint">مجاني بالكامل وما يستهلك من رصيد يوتيوب. يبحث بكلماتك وتنطبق كل فلاترك على النتايج.</p>
+      <details class="range" id="gExtra">
+      <summary>بحث قوقل (اختياري)</summary>
       <div class="range-body">
         <div class="two">
           <div>
@@ -388,6 +412,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
           <p class="hint">مهم: افتح الأداة من سفاري مو من أيقونة الشاشة الرئيسية، لأن الإشارة المرجعية ترجعك لسفاري، والآيفون يحفظ الإعدادات لكل واحد منهم بشكل منفصل. يعني لو بتستخدمها من سفاري، ظبّط فلاترك فيه مرة وحدة.</p>
         </div>
       </div>
+      </details>
     </div>
     <div class="status yt-only" id="status"></div>
     <div class="msg" id="msg" hidden></div>
@@ -509,7 +534,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     const list = $("list");
     const isG = state.tab === "google";
     const inRange = isG || state.view === "range";
-    $("feedTitle").textContent = isG ? (state.gLabel || "نتايج قوقل") : inRange && state.range ? `من ${dayTxt(state.range.from)} إلى ${dayTxt(state.range.to)}` : "آخر المقاطع";
+    $("feedTitle").textContent = isG ? (state.gLabel || "بحث مجاني") : inRange && state.range ? `من ${dayTxt(state.range.from)} إلى ${dayTxt(state.range.to)}` : "آخر المقاطع";
     $("backLive").hidden = isG || !inRange; $("clearBtn").hidden = inRange && !isG;
     const all = [...(isG ? state.gVideos : inRange ? state.rangeVideos : state.videos)].sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
     all.forEach((v) => v._hide = hideReason(v));
@@ -523,7 +548,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     note.textContent = (state.showHidden ? `تعرض الحين ${hiddenCount} مقطع مخفي، اضغط عشان ترجع تخفيها` : `مخفي ${hiddenCount} من ${all.length} مقطع، اضغط عشان تشوفها`) + (why ? `. الأسباب: ${why}` : "");
     const vids = state.showHidden ? all : all.filter((v) => !v._hide);
     if (!vids.length && hiddenCount) { list.innerHTML = `<div class="empty">كل المقاطع انخفت بالفلتر.</div>`; return; }
-    if (!vids.length && isG) { list.innerHTML = `<div class="empty">${gBusy ? "قاعد أجيب التفاصيل…" : "افتح رابط قوقل فوق، وانزل في النتايج، وبعدها اضغط \"فلتر يوتيوب\" من المفضلة. بترجع هنا والنتايج منفلترة."}</div>`; return; }
+    if (!vids.length && isG) { list.innerHTML = `<div class="empty">${gBusy ? "قاعد يدور…" : "اكتب كلمتك فوق واضغط \"ابحث\"."}</div>`; return; }
     if (!vids.length && inRange) { list.innerHTML = `<div class="empty">${rangeBusy ? "قاعد يدور…" : "ما لقيت مقاطع في هالفترة."}</div>`; return; }
     if (!vids.length) {
       list.innerHTML = `<div class="empty">${state.queries.length ? "اضغط \"ابدأ المتابعة\" وبتطلع هنا أحدث المقاطع أول ما تنزل." : "أضف كلمة بحث، وحط مفتاحك من الإعدادات، وابدأ."}</div>`;
@@ -679,6 +704,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
         if (cc.country && state.exCountry && cc.country === state.exCountry) return "دولة مستبعدة";
       }
     }
+    if (state.hideShorts && v.isShort) return "شورتس";
     if (state.hideShorts &&((v.dur != null && v.dur > 0 && v.dur <= 60) || /#shorts?\b/i.test(v.title))) return "شورتس";
     const c = state.channels[v.channelId];
     if (c) {
@@ -855,6 +881,72 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       if (d.title) return { id, title: d.title, channel: d.author_name || "", channelId: "", publishedAt: "", views: NaN, partial: true };
     } catch (e) {}
     return null;
+  }
+  async function pipedJson(path) {
+    for (const base of pipedList()) {
+      if (dead.has(base)) continue;
+      try {
+        const r = await timedFetch(base + path, 15000);
+        if (!r.ok) { if (r.status === 429 || r.status >= 500) dead.add(base); continue; }
+        const d = await r.json();
+        if (d && !d.error) { store.set("pipedGood", base); return d; }
+      } catch (e) { dead.add(base); }
+    }
+    return null;
+  }
+  async function freeSearch() {
+    if (gBusy) return;
+    if (!state.queries.length) { showMsg("أضف كلمة بحث فوق أول."); $("q").focus(); return; }
+    const maxPages = Number($("fCount").value), win = Number($("fTime").value);
+    const since = win ? Date.now() - win * 60e3 : 0;
+    dead.clear();
+    state.showHidden = false; state.gVideos = []; state.gLabel = "بحث مجاني";
+    gBusy = true; $("freeBtn").disabled = true; $("freeBtn").textContent = "قاعد يدور…"; showMsg(""); renderList();
+    const seen = new Set(); let failed = false, scanned = 0;
+    for (const q of state.queries) {
+      let page = await pipedJson(`/search?q=${encodeURIComponent(q)}&filter=videos`);
+      for (let n = 0; page && n < maxPages; n++) {
+        for (const it of page.items || []) {
+          const m = /[?&]v=([\w-]{11})/.exec(it.url || ""); if (!m || seen.has(m[1])) continue;
+          seen.add(m[1]); scanned++;
+          const ch = /channel\/(UC[\w-]{22})/.exec(it.uploaderUrl || "");
+          const ts = typeof it.uploaded === "number" && it.uploaded > 0 ? it.uploaded : 0;
+          if (since && ts && ts < since) continue;           // برا الفترة
+          state.gVideos.push({
+            id: m[1], title: it.title || "", channel: it.uploaderName || "", channelId: ch ? ch[1] : "",
+            publishedAt: ts ? new Date(ts).toISOString().replace(/\.\d+Z$/, "Z") : "",
+            views: typeof it.views === "number" && it.views >= 0 ? it.views : NaN,
+            dur: typeof it.duration === "number" && it.duration > 0 ? it.duration : undefined,
+            isShort: !!it.isShort, q, foundAt: Date.now(), isNew: false
+          });
+        }
+        showMsg(`قاعد يدور… فحصت ${scanned} نتيجة`);
+        renderList();
+        if (!page.nextpage) break;
+        page = await pipedJson(`/nextpage/search?nextpage=${encodeURIComponent(page.nextpage)}&q=${encodeURIComponent(q)}&filter=videos`);
+      }
+      if (!page && !scanned) failed = true;
+    }
+    // المشتركين: نجيبهم بس إذا عندك فلتر يحتاجهم
+    if (Number(state.minSubs) > 0 || Number(state.maxSubs) > 0 || state.hideHiddenSubs) {
+      const need = [...new Set(state.gVideos.map((v) => v.channelId).filter(Boolean))].filter((c) => !state.channels[c] || Date.now() - state.channels[c].at > 6 * 3600e3);
+      let i = 0, done = 0;
+      await Promise.all(Array.from({ length: Math.min(5, need.length) }, async () => {
+        while (i < need.length) {
+          const c = need[i++];
+          const d = await pipedJson(`/channel/${c}`);
+          if (d) state.channels[c] = { ...(state.channels[c] || {}), subs: typeof d.subscriberCount === "number" && d.subscriberCount >= 0 ? d.subscriberCount : null, at: Date.now() };
+          showMsg(`قاعد أجيب عدد المشتركين… ${++done} من ${need.length} قناة`);
+        }
+      }));
+      store.set("channels", state.channels);
+    }
+    state.gVideos.sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
+    state.gLabel = `بحث مجاني (${state.gVideos.length} مقطع)`;
+    store.set("gVideos", state.gVideos.slice(0, 500)); store.set("gLabel", state.gLabel);
+    gBusy = false; $("freeBtn").disabled = false; $("freeBtn").textContent = "ابحث";
+    showMsg(failed ? "المواقع المجانية ما ترد الحين. جرّب بعد شوي." : (scanned && !state.gVideos.length ? `فحصت ${scanned} نتيجة، وما فيها شي نزل في الفترة اللي اخترتها.` : ""));
+    renderList();
   }
   async function freeDetails(ids, onProgress) {
     const out = []; let i = 0, done = 0, failed = 0;
@@ -1091,6 +1183,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     setTab(b.dataset.tab);
     try { history.replaceState(null, "", "#" + state.tab); } catch (e) {}
   });
+  $("freeBtn").onclick = freeSearch;
   $("pasteBtn").onclick = () => importIds(extractIds($("pasteBox").value), "روابط ملصوقة");
   window.addEventListener("hashchange", checkImportHash);
   document.addEventListener("change", (e) => { if (e.target.closest("#settings")) renderGoogle(); });
