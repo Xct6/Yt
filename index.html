@@ -1064,7 +1064,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   $("hideShorts").checked = state.hideShorts;
   $("hideHiddenSubs").checked = state.hideHiddenSubs;
   $("muted").value = state.muted;
-  const bindSet = (id, key, prop) => $(id).addEventListener("change", () => { state[key] = $(id)[prop]; store.set(key, state[key]); renderList(); });
+  const bindSet = (id, key, prop) => $(id).addEventListener("change", () => { state[key] = $(id)[prop]; store.set(key, state[key]); state.showHidden = false; renderList(); });
   bindSet("spamLevel", "spamLevel", "value");
   bindSet("minSubs", "minSubs", "value");
   $("maxSubs").value = state.maxSubs;
