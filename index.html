@@ -101,6 +101,16 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
 .when .ago { color: var(--ok); font-weight: 500; }
 .range { border-top: 1px solid var(--line); padding-top: 10px; }
 .range summary { cursor: pointer; font-weight: 500; font-size: .95rem; }
+.glinks { display: grid; gap: 8px; }
+.import-box { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.import-box details { display: grid; gap: 8px; }
+.import-box summary { cursor: pointer; font-size: .9rem; color: var(--accent); }
+.import-box textarea { width: 100%; font: 13px/1.4 ui-monospace, Menlo, monospace; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin-block: 8px; resize: vertical; }
+.steps { margin: 8px 0; padding-inline-start: 20px; font-size: .88rem; display: grid; gap: 4px; }
+.gq { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+.gq-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .92rem; }
+.gbtn { font: inherit; font-size: .85rem; text-decoration: none; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; white-space: nowrap; }
+.gbtn.main { background: var(--accent); border-color: var(--accent); color: #fff; }
 .range-body { display: grid; gap: 10px; margin-top: 10px; }
 input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 44px; }
 .divider { height: 1px; background: var(--line); }
@@ -139,6 +149,16 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       <div>
         <label for="key">مفتاح YouTube API</label>
         <input type="password" id="key" placeholder="AIza…" autocomplete="off" spellcheck="false" dir="ltr">
+      </div>
+      <div>
+        <label for="detailSrc">تفاصيل نتايج قوقل والروابط الملصوقة من</label>
+        <select id="detailSrc">
+          <option value="free">مواقع مجانية (ما تستهلك من رصيدك)</option>
+          <option value="yt">يوتيوب API (أدق، ويستهلك شوي)</option>
+        </select>
+        <p class="hint">المواقع المجانية تجيب المشاهدات والمشتركين ووقت الرفع والطول بدون يوتيوب API. لكن ممكن تكون أبطأ أو توقف أحيانًا، ووقتها الأداة تجرب موقع ثاني لحالها. ودولة القناة ما تتوفر فيها.</p>
+        <label for="pipedCustom">موقع Piped إضافي (اختياري)</label>
+        <input type="text" id="pipedCustom" placeholder="https://api.piped.example.com" autocomplete="off" spellcheck="false" dir="ltr">
         <p class="hint">ينحفظ في جوالك بس، داخل هالمتصفح.</p>
       </div>
       <div class="two">
@@ -307,6 +327,55 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
         <p class="hint">يبحث بنفس الكلمات والفلاتر، ويعرض النتايج من الأحدث للأقدم. ما يوقف المتابعة المباشرة.</p>
       </div>
     </details>
+    <details class="range" id="googleBox">
+      <summary>بحث قوقل</summary>
+      <div class="range-body">
+        <div class="two">
+          <div>
+            <label for="gTime">الوقت</label>
+            <select id="gTime">
+              <option value="h">آخر ساعة</option>
+              <option value="d" selected>آخر 24 ساعة</option>
+              <option value="w">آخر أسبوع</option>
+              <option value="m">آخر شهر</option>
+              <option value="y">آخر سنة</option>
+              <option value="range">التاريخ المحدد</option>
+              <option value="">أي وقت</option>
+            </select>
+          </div>
+          <div>
+            <label for="gSort">الترتيب</label>
+            <select id="gSort">
+              <option value="rel">الأنسب</option>
+              <option value="date">الأحدث</option>
+            </select>
+          </div>
+        </div>
+        <div class="glinks" id="gLinks"></div>
+        <p class="hint">كل كلمة لها رابطين: "فيديوهات" من تبويب الفيديو في قوقل، و"ويب" من البحث العادي. كل واحد يطلع نتايج غير الثاني، فجرّب الاثنين.</p>
+        <div class="import-box">
+          <h4 class="sub-h">رجّع نتايج قوقل هنا عشان تنفلتر</h4>
+          <p class="hint">بعد ما تفتح نتايج قوقل وتنزل لتحت لين تحمّل كل اللي تبيه، اضغط الإشارة المرجعية "فلتر يوتيوب" من المفضلة. بترجع هنا بكل المقاطع اللي في الصفحة، وتنطبق عليها كل فلاترك.</p>
+          <details>
+            <summary>طريقة تركيب "فلتر يوتيوب" (مرة وحدة بس)</summary>
+            <ol class="steps">
+              <li>اضغط <b>انسخ الكود</b> تحت.</li>
+              <li>في سفاري اضغط زر المشاركة، واختر <b>إضافة إشارة مرجعية</b>، وسمّها <b>فلتر يوتيوب</b>، واحفظها.</li>
+              <li>افتح المفضلة (أيقونة الكتاب)، واضغط <b>تعديل</b>، وافتح "فلتر يوتيوب"، وامسح الرابط اللي فيها والصق الكود مكانه.</li>
+              <li>خلاص. أي صفحة نتايج قوقل، افتح المفضلة واضغط "فلتر يوتيوب".</li>
+            </ol>
+            <textarea id="bmCode" readonly rows="3" dir="ltr"></textarea>
+            <button class="btn" id="copyBm" type="button">انسخ الكود</button>
+          </details>
+          <details>
+            <summary>أو الصق روابط بنفسك</summary>
+            <textarea id="pasteBox" rows="4" dir="ltr" placeholder="الصق هنا أي نص فيه روابط يوتيوب"></textarea>
+            <button class="btn" id="pasteBtn" type="button">فلتر الروابط</button>
+          </details>
+          <p class="hint">مهم: افتح الأداة من سفاري مو من أيقونة الشاشة الرئيسية، لأن الإشارة المرجعية ترجعك لسفاري، والآيفون يحفظ المفتاح والإعدادات لكل واحد منهم بشكل منفصل. يعني لو بتستخدمها من سفاري، حط مفتاحك فيه مرة وحدة.</p>
+        </div>
+      </div>
+    </details>
     <div class="status" id="status"></div>
     <div class="msg" id="msg" hidden></div>
   </section>
@@ -346,6 +415,8 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     minSubs: store.get("minSubs", "0"),
     maxSubs: store.get("maxSubs", "0"),
     duration: store.get("duration", "any"),
+    detailSrc: store.get("detailSrc", "free"),
+    pipedCustom: store.get("pipedCustom", ""),
     minViews: store.get("minViews", "0"),
     maxViews: store.get("maxViews", "0"),
     lookback: store.get("lookback", "180"),
@@ -379,6 +450,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     return Math.ceil(n * 1440 / SAFE_PER_DAY);
   }
   function ago(iso) {
+    if (!iso) return "وقت الرفع غير معروف";
     const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
     if (s < 60) return "قبل أقل من دقيقة";
     const m = Math.floor(s / 60);
@@ -388,10 +460,10 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     const d = Math.floor(h / 24);
     return d === 1 ? "قبل يوم" : d === 2 ? "قبل يومين" : d <= 10 ? `قبل ${d} أيام` : `قبل ${d} يوم`;
   }
-  const clock = (iso) => new Date(iso).toLocaleTimeString("ar-SA-u-nu-latn", { hour: "numeric", minute: "2-digit" });
+  const clock = (iso) => !iso ? "" : new Date(iso).toLocaleTimeString("ar-SA-u-nu-latn", { hour: "numeric", minute: "2-digit" });
   const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
   const localDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
-  function dayTxt(s) { const d = s.length === 10 ? localDate(s) : new Date(s); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; }
+  function dayTxt(s) { if (!s) return ""; const d = s.length === 10 ? localDate(s) : new Date(s); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; }
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   let rangeBusy = false;
   function showMsg(t) { const m = $("msg"); m.hidden = !t; m.textContent = t || ""; }
@@ -403,7 +475,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       const el = document.createElement("span"); el.className = "chip";
       const t = document.createElement("span"); t.textContent = q;
       const b = document.createElement("button"); b.type = "button"; b.setAttribute("aria-label", "حذف " + q); b.textContent = "×";
-      b.onclick = () => { state.queries.splice(i, 1); store.set("queries", state.queries); renderChips(); renderStatus(); };
+      b.onclick = () => { state.queries.splice(i, 1); store.set("queries", state.queries); renderChips(); renderStatus(); renderGoogle(); };
       el.append(t, b); c.append(el);
     });
   }
@@ -420,7 +492,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   function renderList() {
     const list = $("list");
     const inRange = state.view === "range";
-    $("feedTitle").textContent = inRange && state.range ? `من ${dayTxt(state.range.from)} إلى ${dayTxt(state.range.to)}` : "آخر المقاطع";
+    $("feedTitle").textContent = inRange && state.range ? (state.range.label || `من ${dayTxt(state.range.from)} إلى ${dayTxt(state.range.to)}`) : "آخر المقاطع";
     $("backLive").hidden = !inRange; $("clearBtn").hidden = inRange;
     const all = [...(inRange ? state.rangeVideos : state.videos)].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
     all.forEach((v) => v._hide = hideReason(v));
@@ -716,6 +788,129 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     renderList(); renderStatus();
   }
 
+  // ---------- استيراد مقاطع (من قوقل أو روابط ملصوقة) وتطبيق الفلاتر عليها ----------
+  const ID_RE = /(?:youtube\.com\/(?:watch\?(?:[^"'\s<>]*?&(?:amp;)?)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{11})/g;
+  function extractIds(text) {
+    const s = new Set(); let m; ID_RE.lastIndex = 0;
+    let t = text; try { t = decodeURIComponent(text); } catch (e) {}
+    while ((m = ID_RE.exec(t))) s.add(m[1]);
+    return [...s];
+  }
+  // ---------- تفاصيل مجانية من مواقع Piped (بدون يوتيوب API) ----------
+  const PIPED = ["https://api.piped.private.coffee", "https://pipedapi.kavin.rocks", "https://pipedapi.adminforge.de", "https://pipedapi.leptons.xyz", "https://piped-api.lunar.icu", "https://pipedapi.r4fo.com", "https://api.piped.yt", "https://pipedapi.reallyaweso.me", "https://pipedapi.drgns.space", "https://piapi.ggtyler.dev"];
+  function pipedList() {
+    const custom = (state.pipedCustom || "").trim().replace(/\/+$/, "");
+    const good = store.get("pipedGood", "");
+    return [...new Set([custom, good, ...PIPED].filter((u) => /^https:\/\//.test(u)))];
+  }
+  const dead = new Set();
+  async function timedFetch(url, ms) {
+    const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+    try { return await fetch(url, { signal: c.signal }); } finally { clearTimeout(t); }
+  }
+  async function pipedVideo(id) {
+    let tries = 0;
+    for (const base of pipedList()) {
+      if (dead.has(base)) continue;
+      if (++tries > 3) break;                               // ما نضيّع وقت على مقطع واحد
+      try {
+        const r = await timedFetch(`${base}/streams/${encodeURIComponent(id)}`, 12000);
+        if (r.status === 429 || r.status >= 500) { dead.add(base); continue; }
+        const d = await r.json();
+        if (d.error || !d.title) { if (/unavailable|private|removed|not available/i.test(d.error || d.message || "")) return { gone: true }; continue; }
+        store.set("pipedGood", base);
+        const ch = (d.uploaderUrl || "").match(/channel\/(UC[\w-]{22})/);
+        const pub = d.uploadDate ? new Date(d.uploadDate) : null;
+        return {
+          id, title: d.title, channel: d.uploader || "", channelId: ch ? ch[1] : "",
+          publishedAt: pub && !isNaN(pub) ? pub.toISOString().replace(/\.\d+Z$/, "Z") : "",
+          views: typeof d.views === "number" && d.views >= 0 ? d.views : NaN,
+          dur: typeof d.duration === "number" && d.duration > 0 ? d.duration : undefined,
+          subs: typeof d.uploaderSubscriberCount === "number" && d.uploaderSubscriberCount >= 0 ? d.uploaderSubscriberCount : null
+        };
+      } catch (e) { dead.add(base); }
+    }
+    // آخر حل: العنوان واسم القناة بس
+    try {
+      const r = await timedFetch(`https://noembed.com/embed?url=${encodeURIComponent("https://www.youtube.com/watch?v=" + id)}`, 10000);
+      const d = await r.json();
+      if (d.title) return { id, title: d.title, channel: d.author_name || "", channelId: "", publishedAt: "", views: NaN, partial: true };
+    } catch (e) {}
+    return null;
+  }
+  async function freeDetails(ids, onProgress) {
+    const out = []; let i = 0, done = 0, failed = 0;
+    async function worker() {
+      while (i < ids.length) {
+        const id = ids[i++];
+        const v = await pipedVideo(id);
+        if (v && !v.gone) out.push(v); else if (!v) failed++;
+        onProgress(++done);
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(5, ids.length) }, worker));
+    return { out, failed };
+  }
+
+  // ---------- استيراد مقاطع (من قوقل أو روابط ملصوقة) وتطبيق الفلاتر عليها ----------
+  async function importIds(ids, label) {
+    if (!ids.length) { showMsg("ما لقيت روابط مقاطع يوتيوب."); return; }
+    const free = state.detailSrc !== "yt";
+    if (!free && !state.key) { showMsg("حط مفتاح YouTube API من الإعدادات أول، أو اختر المواقع المجانية كمصدر للتفاصيل."); openSettings(true); return; }
+    state.view = "range"; state.showHidden = false; state.rangeVideos = [];
+    state.range = { label: `${label} (${ids.length} مقطع)` };
+    rangeBusy = true; showMsg(""); renderList();
+    if (free) {
+      const { out, failed } = await freeDetails(ids, (n) => showMsg(`قاعد أجيب التفاصيل من المواقع المجانية… ${n} من ${ids.length}`));
+      for (const v of out) {
+        if (v.channelId && v.subs !== undefined && !v.partial) state.channels[v.channelId] = { ...(state.channels[v.channelId] || {}), subs: v.subs, at: Date.now() };
+        delete v.subs;
+        state.rangeVideos.push({ ...v, q: "قوقل", foundAt: Date.now(), isNew: false });
+      }
+      store.set("channels", state.channels);
+      const partial = out.filter((v) => v.partial).length;
+      const notes = [];
+      if (partial) notes.push(`${partial} مقطع جبت عنوانه وقناته بس، لأن المواقع المجانية ما ردت`);
+      if (failed) notes.push(`${failed} مقطع ما قدرت أجيب أي شي عنه`);
+      if (dead.size >= pipedList().length) notes.push("كل المواقع المجانية ما ترد الحين. جرّب بعدين، أو حط موقع Piped ثاني في الإعدادات، أو اختر يوتيوب API");
+      showMsg(notes.join(". ") + (notes.length ? "." : ""));
+    } else {
+      try {
+        for (let s = 0; s < ids.length; s += 50) {
+          const items = await ytGet("videos", { part: "snippet,statistics,contentDetails", id: ids.slice(s, s + 50).join(",") });
+          for (const it of items) state.rangeVideos.push({
+            id: it.id, title: it.snippet.title, channel: it.snippet.channelTitle, channelId: it.snippet.channelId,
+            publishedAt: it.snippet.publishedAt, q: "قوقل", foundAt: Date.now(), isNew: false,
+            views: Number(it.statistics?.viewCount ?? NaN), dur: it.contentDetails?.duration ? isoSecs(it.contentDetails.duration) : undefined
+          });
+        }
+      } catch (e) { showMsg("ما قدرت أجيب تفاصيل المقاطع من يوتيوب. تأكد من المفتاح والإنترنت."); }
+      await fetchChannels(state.rangeVideos);
+    }
+    state.rangeVideos.sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
+    rangeBusy = false;
+    renderList(); renderStatus();
+    $("feedTitle").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  async function fetchChannels(list) {
+    try {
+      const need = [...new Set(list.map((v) => v.channelId).filter(Boolean))]
+        .filter((c) => !state.channels[c] || !("country" in state.channels[c]) || Date.now() - state.channels[c].at > 6 * 3600e3);
+      for (let s = 0; s < need.length; s += 50) {
+        const items = await ytGet("channels", { part: "snippet,statistics", id: need.slice(s, s + 50).join(",") });
+        for (const i of items) state.channels[i.id] = { subs: i.statistics.hiddenSubscriberCount ? null : Number(i.statistics.subscriberCount), country: i.snippet?.country || null, at: Date.now() };
+      }
+      if (need.length) store.set("channels", state.channels);
+    } catch (e) {}
+  }
+  function checkImportHash() {
+    const m = /^#import=([\w,-]+)/.exec(location.hash);
+    if (!m) return;
+    const ids = [...new Set(m[1].split(",").filter((x) => /^[\w-]{11}$/.test(x)))];
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    importIds(ids, "من قوقل");
+  }
+
   async function searchRange() {
     if (rangeBusy) return;
     state.key = $("key").value.trim() || state.key;
@@ -778,7 +973,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     e.preventDefault();
     const v = $("q").value.trim(); if (!v) return;
     if (!state.queries.includes(v)) state.queries.push(v);
-    store.set("queries", state.queries); $("q").value = ""; renderChips(); renderStatus(); renderList();
+    store.set("queries", state.queries); $("q").value = ""; renderChips(); renderStatus(); renderList(); renderGoogle();
   });
   $("key").value = state.key;
   $("key").addEventListener("change", () => { state.key = $("key").value.trim(); store.set("key", state.key); showMsg(""); });
@@ -814,6 +1009,55 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   $("fromDate").value = ymd(new Date(today.getTime() - 86400e3));
   $("toDate").max = $("fromDate").max = ymd(today);
   $("rangeBtn").onclick = searchRange;
+
+  // ---------- Google ----------
+  const GCOUNTRY_LANG = { ar: "lang_ar", en: "lang_en" };
+  const mdY = (s) => { const [y, m, d] = s.split("-"); return `${+m}/${+d}/${y}`; };
+  function googleUrl(q, tab) {
+    const parts = [q];
+    // يوتيوب بس: صفحات المقاطع (والشورتس إذا مو مخفية)
+    parts.push(state.hideShorts ? "site:youtube.com/watch" : "(site:youtube.com/watch OR site:youtube.com/shorts)");
+    for (const w of state.muted.split(/[,،]/).map((x) => x.trim()).filter(Boolean)) parts.push(/\s/.test(w) ? `-"${w.replace(/"/g, "")}"` : `-${w}`);
+    const p = new URLSearchParams({ q: parts.join(" "), hl: "ar", filter: "0", pws: "0" });
+    if (tab === "vid") p.set("tbm", "vid");
+    const tbs = [];
+    const t = $("gTime").value;
+    if (t === "range") {
+      let f = $("fromDate").value, to = $("toDate").value;
+      if (f && to) { if (f > to) [f, to] = [to, f]; tbs.push("cdr:1", `cd_min:${mdY(f)}`, `cd_max:${mdY(to)}`); }
+    } else if (t) tbs.push(`qdr:${t}`);
+    if ($("gSort").value === "date") tbs.push("sbd:1");
+    if (tbs.length) p.set("tbs", tbs.join(","));
+    if (GCOUNTRY_LANG[state.lang]) p.set("lr", GCOUNTRY_LANG[state.lang]);
+    if (state.onlyCountry) p.set("cr", "country" + state.onlyCountry);
+    return "https://www.google.com/search?" + p.toString();
+  }
+  function renderGoogle() {
+    const box = $("gLinks"); box.innerHTML = "";
+    if (!state.queries.length) { box.innerHTML = `<p class="hint">أضف كلمة بحث فوق وبتطلع روابطها هنا.</p>`; return; }
+    for (const q of state.queries) {
+      const row = document.createElement("div"); row.className = "gq";
+      const name = document.createElement("span"); name.className = "gq-name"; name.textContent = q;
+      const a1 = document.createElement("a"); a1.className = "gbtn main"; a1.target = "_blank"; a1.rel = "noopener"; a1.textContent = "فيديوهات"; a1.href = googleUrl(q, "vid");
+      const a2 = document.createElement("a"); a2.className = "gbtn"; a2.target = "_blank"; a2.rel = "noopener"; a2.textContent = "ويب"; a2.href = googleUrl(q, "web");
+      row.append(name, a1, a2); box.append(row);
+    }
+  }
+  ["gTime", "gSort", "fromDate", "toDate"].forEach((id) => $(id).addEventListener("change", renderGoogle));
+  // تحدّث الروابط لما تتغير الكلمات أو الإعدادات
+  $("googleBox").addEventListener("toggle", renderGoogle);
+  const BOOKMARKLET = 'javascript:(()=>{const s=new Set(),re=/(?:youtube\\.com\\/(?:watch\\?(?:[^"\'\\s<>]*?&(?:amp;)?)?v=|shorts\\/)|youtu\\.be\\/)([\\w-]{11})/g;document.querySelectorAll(\'a[href]\').forEach(a=>{let h=a.href;try{const u=new URL(h);if(u.pathname===\'/url\')h=u.searchParams.get(\'q\')||u.searchParams.get(\'url\')||h}catch(e){}let m;re.lastIndex=0;while(m=re.exec(decodeURIComponent(h)))s.add(m[1])});let m,t=document.documentElement.innerHTML;re.lastIndex=0;while(m=re.exec(t))s.add(m[1]);if(!s.size){alert(\'ما لقيت مقاطع يوتيوب في هالصفحة\');return}location.href=\'https://xct6.github.io/Yt/#import=\'+[...s].join(\',\')})()';
+  $("bmCode").value = BOOKMARKLET;
+  $("copyBm").onclick = async () => {
+    try { await navigator.clipboard.writeText(BOOKMARKLET); $("copyBm").textContent = "انسخ ✓"; }
+    catch (e) { $("bmCode").focus(); $("bmCode").select(); $("copyBm").textContent = "حدّد الكود وانسخه"; }
+    setTimeout(() => { $("copyBm").textContent = "انسخ الكود"; }, 2500);
+  };
+  $("detailSrc").value = state.detailSrc; bindSet("detailSrc", "detailSrc", "value");
+  $("pipedCustom").value = state.pipedCustom; bindSet("pipedCustom", "pipedCustom", "value");
+  $("pasteBtn").onclick = () => importIds(extractIds($("pasteBox").value), "روابط ملصوقة");
+  window.addEventListener("hashchange", checkImportHash);
+  document.addEventListener("change", (e) => { if (e.target.closest("#settings")) renderGoogle(); });
   $("backLive").onclick = () => { state.view = "live"; state.showHidden = false; renderList(); };
   bindSet("hideShorts", "hideShorts", "checked");
   $("onlyCountry").value = state.onlyCountry; bindSet("onlyCountry", "onlyCountry", "value");
@@ -849,8 +1093,9 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   setInterval(tickAgo, 30e3);
 
   if (!state.key) openSettings(true);
-  renderChips(); renderBlocked(); renderList(); renderStatus();
+  renderChips(); renderBlocked(); renderList(); renderStatus(); renderGoogle();
   if (store.get("running", false)) start();
+  checkImportHash();
 })();
 </script>
 </body>
