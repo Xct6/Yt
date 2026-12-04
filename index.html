@@ -34,6 +34,7 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; }
 body {
   background: var(--bg); color: var(--fg); font-family: var(--font);
@@ -101,6 +102,11 @@ input:focus-visible, button:focus-visible, select:focus-visible, a:focus-visible
 .when .ago { color: var(--ok); font-weight: 500; }
 .range { border-top: 1px solid var(--line); padding-top: 10px; }
 .range summary { cursor: pointer; font-weight: 500; font-size: .95rem; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
+.tab { font: inherit; font-weight: 500; border: 0; border-radius: 9px; padding: 9px; background: none; color: var(--muted); cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--accent); color: #fff; }
+body[data-tab="google"] .yt-only, body[data-tab="youtube"] .g-only { display: none !important; }
+.gpanel { display: grid; gap: 10px; }
 .glinks { display: grid; gap: 8px; }
 .import-box { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
 .import-box details { display: grid; gap: 8px; }
@@ -134,6 +140,10 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     <h1><span class="dot" id="dot"></span>أحدث يوتيوب</h1>
     <button class="icon-btn" id="toggleSettings" type="button">الإعدادات</button>
   </header>
+  <nav class="tabs" role="tablist" aria-label="مصدر البحث">
+    <button class="tab" id="tabYt" role="tab" type="button" data-tab="youtube">يوتيوب</button>
+    <button class="tab" id="tabG" role="tab" type="button" data-tab="google">قوقل</button>
+  </nav>
 
   <section class="panel">
     <div>
@@ -149,6 +159,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       <div>
         <label for="key">مفتاح YouTube API</label>
         <input type="password" id="key" placeholder="AIza…" autocomplete="off" spellcheck="false" dir="ltr">
+        <p class="hint">ينحفظ في جوالك بس، داخل هالمتصفح. وتحتاجه لصفحة يوتيوب بس.</p>
       </div>
       <div>
         <label for="detailSrc">تفاصيل نتايج قوقل والروابط الملصوقة من</label>
@@ -159,7 +170,6 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
         <p class="hint">المواقع المجانية تجيب المشاهدات والمشتركين ووقت الرفع والطول بدون يوتيوب API. لكن ممكن تكون أبطأ أو توقف أحيانًا، ووقتها الأداة تجرب موقع ثاني لحالها. ودولة القناة ما تتوفر فيها.</p>
         <label for="pipedCustom">موقع Piped إضافي (اختياري)</label>
         <input type="text" id="pipedCustom" placeholder="https://api.piped.example.com" autocomplete="off" spellcheck="false" dir="ltr">
-        <p class="hint">ينحفظ في جوالك بس، داخل هالمتصفح.</p>
       </div>
       <div class="two">
         <div>
@@ -312,11 +322,11 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       </div>
     </div>
 
-    <div class="row">
+    <div class="row yt-only">
       <button class="btn primary grow" id="startBtn" type="button">ابدأ المتابعة</button>
       <button class="btn" id="nowBtn" type="button">ابحث الحين</button>
     </div>
-    <details class="range" id="rangeBox">
+    <details class="range yt-only" id="rangeBox">
       <summary>بحث بتاريخ محدد</summary>
       <div class="range-body">
         <div class="two">
@@ -327,8 +337,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
         <p class="hint">يبحث بنفس الكلمات والفلاتر، ويعرض النتايج من الأحدث للأقدم. ما يوقف المتابعة المباشرة.</p>
       </div>
     </details>
-    <details class="range" id="googleBox">
-      <summary>بحث قوقل</summary>
+    <div class="g-only gpanel" id="googleBox">
       <div class="range-body">
         <div class="two">
           <div>
@@ -339,7 +348,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
               <option value="w">آخر أسبوع</option>
               <option value="m">آخر شهر</option>
               <option value="y">آخر سنة</option>
-              <option value="range">التاريخ المحدد</option>
+              <option value="range">من تاريخ لتاريخ</option>
               <option value="">أي وقت</option>
             </select>
           </div>
@@ -350,6 +359,10 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
               <option value="date">الأحدث</option>
             </select>
           </div>
+        </div>
+        <div class="two" id="gDates" hidden>
+          <div><label for="gFrom">من</label><input type="date" id="gFrom"></div>
+          <div><label for="gTo">إلى</label><input type="date" id="gTo"></div>
         </div>
         <div class="glinks" id="gLinks"></div>
         <p class="hint">كل كلمة لها رابطين: "فيديوهات" من تبويب الفيديو في قوقل، و"ويب" من البحث العادي. كل واحد يطلع نتايج غير الثاني، فجرّب الاثنين.</p>
@@ -372,11 +385,11 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
             <textarea id="pasteBox" rows="4" dir="ltr" placeholder="الصق هنا أي نص فيه روابط يوتيوب"></textarea>
             <button class="btn" id="pasteBtn" type="button">فلتر الروابط</button>
           </details>
-          <p class="hint">مهم: افتح الأداة من سفاري مو من أيقونة الشاشة الرئيسية، لأن الإشارة المرجعية ترجعك لسفاري، والآيفون يحفظ المفتاح والإعدادات لكل واحد منهم بشكل منفصل. يعني لو بتستخدمها من سفاري، حط مفتاحك فيه مرة وحدة.</p>
+          <p class="hint">مهم: افتح الأداة من سفاري مو من أيقونة الشاشة الرئيسية، لأن الإشارة المرجعية ترجعك لسفاري، والآيفون يحفظ الإعدادات لكل واحد منهم بشكل منفصل. يعني لو بتستخدمها من سفاري، ظبّط فلاترك فيه مرة وحدة.</p>
         </div>
       </div>
-    </details>
-    <div class="status" id="status"></div>
+    </div>
+    <div class="status yt-only" id="status"></div>
     <div class="msg" id="msg" hidden></div>
   </section>
 
@@ -423,6 +436,9 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     fullSig: store.get("fullSig", ""),
     pages: store.get("pages", "1"),
     rangeVideos: [],
+    gVideos: store.get("gVideos", []),
+    gLabel: store.get("gLabel", ""),
+    tab: "youtube",
     range: null,                              // {from, to} when showing a date-range search
     view: "live",
     hideShorts: store.get("hideShorts", false),
@@ -465,7 +481,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   const localDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
   function dayTxt(s) { if (!s) return ""; const d = s.length === 10 ? localDate(s) : new Date(s); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; }
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  let rangeBusy = false;
+  let rangeBusy = false, gBusy = false;
   function showMsg(t) { const m = $("msg"); m.hidden = !t; m.textContent = t || ""; }
 
   // ---------- render ----------
@@ -491,10 +507,11 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   }
   function renderList() {
     const list = $("list");
-    const inRange = state.view === "range";
-    $("feedTitle").textContent = inRange && state.range ? (state.range.label || `من ${dayTxt(state.range.from)} إلى ${dayTxt(state.range.to)}`) : "آخر المقاطع";
-    $("backLive").hidden = !inRange; $("clearBtn").hidden = inRange;
-    const all = [...(inRange ? state.rangeVideos : state.videos)].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    const isG = state.tab === "google";
+    const inRange = isG || state.view === "range";
+    $("feedTitle").textContent = isG ? (state.gLabel || "نتايج قوقل") : inRange && state.range ? `من ${dayTxt(state.range.from)} إلى ${dayTxt(state.range.to)}` : "آخر المقاطع";
+    $("backLive").hidden = isG || !inRange; $("clearBtn").hidden = inRange && !isG;
+    const all = [...(isG ? state.gVideos : inRange ? state.rangeVideos : state.videos)].sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
     all.forEach((v) => v._hide = hideReason(v));
     const hiddenCount = all.filter((v) => v._hide).length;
     const note = $("hiddenNote");
@@ -506,6 +523,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     note.textContent = (state.showHidden ? `تعرض الحين ${hiddenCount} مقطع مخفي، اضغط عشان ترجع تخفيها` : `مخفي ${hiddenCount} من ${all.length} مقطع، اضغط عشان تشوفها`) + (why ? `. الأسباب: ${why}` : "");
     const vids = state.showHidden ? all : all.filter((v) => !v._hide);
     if (!vids.length && hiddenCount) { list.innerHTML = `<div class="empty">كل المقاطع انخفت بالفلتر.</div>`; return; }
+    if (!vids.length && isG) { list.innerHTML = `<div class="empty">${gBusy ? "قاعد أجيب التفاصيل…" : "افتح رابط قوقل فوق، وانزل في النتايج، وبعدها اضغط \"فلتر يوتيوب\" من المفضلة. بترجع هنا والنتايج منفلترة."}</div>`; return; }
     if (!vids.length && inRange) { list.innerHTML = `<div class="empty">${rangeBusy ? "قاعد يدور…" : "ما لقيت مقاطع في هالفترة."}</div>`; return; }
     if (!vids.length) {
       list.innerHTML = `<div class="empty">${state.queries.length ? "اضغط \"ابدأ المتابعة\" وبتطلع هنا أحدث المقاطع أول ما تنزل." : "أضف كلمة بحث، وحط مفتاحك من الإعدادات، وابدأ."}</div>`;
@@ -603,7 +621,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
         };
       }
       if (need.length) {
-        const ids = new Set([...state.videos, ...state.rangeVideos].map((v) => v.channelId));
+        const ids = new Set([...state.videos, ...state.rangeVideos, ...state.gVideos].map((v) => v.channelId));
         for (const c of Object.keys(state.channels)) if (!ids.has(c)) delete state.channels[c];
         store.set("channels", state.channels);
       }
@@ -857,15 +875,16 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     if (!ids.length) { showMsg("ما لقيت روابط مقاطع يوتيوب."); return; }
     const free = state.detailSrc !== "yt";
     if (!free && !state.key) { showMsg("حط مفتاح YouTube API من الإعدادات أول، أو اختر المواقع المجانية كمصدر للتفاصيل."); openSettings(true); return; }
-    state.view = "range"; state.showHidden = false; state.rangeVideos = [];
-    state.range = { label: `${label} (${ids.length} مقطع)` };
-    rangeBusy = true; showMsg(""); renderList();
+    setTab("google");
+    state.showHidden = false; state.gVideos = [];
+    state.gLabel = `${label} (${ids.length} مقطع)`;
+    gBusy = true; showMsg(""); renderList();
     if (free) {
       const { out, failed } = await freeDetails(ids, (n) => showMsg(`قاعد أجيب التفاصيل من المواقع المجانية… ${n} من ${ids.length}`));
       for (const v of out) {
         if (v.channelId && v.subs !== undefined && !v.partial) state.channels[v.channelId] = { ...(state.channels[v.channelId] || {}), subs: v.subs, at: Date.now() };
         delete v.subs;
-        state.rangeVideos.push({ ...v, q: "قوقل", foundAt: Date.now(), isNew: false });
+        state.gVideos.push({ ...v, q: "قوقل", foundAt: Date.now(), isNew: false });
       }
       store.set("channels", state.channels);
       const partial = out.filter((v) => v.partial).length;
@@ -878,17 +897,18 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       try {
         for (let s = 0; s < ids.length; s += 50) {
           const items = await ytGet("videos", { part: "snippet,statistics,contentDetails", id: ids.slice(s, s + 50).join(",") });
-          for (const it of items) state.rangeVideos.push({
+          for (const it of items) state.gVideos.push({
             id: it.id, title: it.snippet.title, channel: it.snippet.channelTitle, channelId: it.snippet.channelId,
             publishedAt: it.snippet.publishedAt, q: "قوقل", foundAt: Date.now(), isNew: false,
             views: Number(it.statistics?.viewCount ?? NaN), dur: it.contentDetails?.duration ? isoSecs(it.contentDetails.duration) : undefined
           });
         }
       } catch (e) { showMsg("ما قدرت أجيب تفاصيل المقاطع من يوتيوب. تأكد من المفتاح والإنترنت."); }
-      await fetchChannels(state.rangeVideos);
+      await fetchChannels(state.gVideos);
     }
-    state.rangeVideos.sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
-    rangeBusy = false;
+    state.gVideos.sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
+    store.set("gVideos", state.gVideos.slice(0, 500)); store.set("gLabel", state.gLabel);
+    gBusy = false;
     renderList(); renderStatus();
     $("feedTitle").scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -903,7 +923,18 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       if (need.length) store.set("channels", state.channels);
     } catch (e) {}
   }
+  function setTab(t) {
+    state.tab = t === "google" ? "google" : "youtube";
+    document.body.dataset.tab = state.tab;
+    $("tabYt").setAttribute("aria-selected", String(state.tab === "youtube"));
+    $("tabG").setAttribute("aria-selected", String(state.tab === "google"));
+    store.set("tab", state.tab);
+    state.showHidden = false; showMsg("");
+    if (state.tab === "google") renderGoogle();
+    renderList();
+  }
   function checkImportHash() {
+    if (location.hash === "#google" || location.hash === "#youtube") { setTab(location.hash.slice(1)); return; }
     const m = /^#import=([\w,-]+)/.exec(location.hash);
     if (!m) return;
     const ids = [...new Set(m[1].split(",").filter((x) => /^[\w-]{11}$/.test(x)))];
@@ -1023,7 +1054,7 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     const tbs = [];
     const t = $("gTime").value;
     if (t === "range") {
-      let f = $("fromDate").value, to = $("toDate").value;
+      let f = $("gFrom").value, to = $("gTo").value;
       if (f && to) { if (f > to) [f, to] = [to, f]; tbs.push("cdr:1", `cd_min:${mdY(f)}`, `cd_max:${mdY(to)}`); }
     } else if (t) tbs.push(`qdr:${t}`);
     if ($("gSort").value === "date") tbs.push("sbd:1");
@@ -1043,9 +1074,10 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
       row.append(name, a1, a2); box.append(row);
     }
   }
-  ["gTime", "gSort", "fromDate", "toDate"].forEach((id) => $(id).addEventListener("change", renderGoogle));
+  ["gTime", "gSort", "gFrom", "gTo"].forEach((id) => $(id).addEventListener("change", renderGoogle));
+  $("gTime").addEventListener("change", () => { $("gDates").hidden = $("gTime").value !== "range"; });
+  $("gTo").value = ymd(new Date()); $("gFrom").value = ymd(new Date(Date.now() - 86400e3));
   // تحدّث الروابط لما تتغير الكلمات أو الإعدادات
-  $("googleBox").addEventListener("toggle", renderGoogle);
   const BOOKMARKLET = 'javascript:(()=>{const s=new Set(),re=/(?:youtube\\.com\\/(?:watch\\?(?:[^"\'\\s<>]*?&(?:amp;)?)?v=|shorts\\/)|youtu\\.be\\/)([\\w-]{11})/g;document.querySelectorAll(\'a[href]\').forEach(a=>{let h=a.href;try{const u=new URL(h);if(u.pathname===\'/url\')h=u.searchParams.get(\'q\')||u.searchParams.get(\'url\')||h}catch(e){}let m;re.lastIndex=0;while(m=re.exec(decodeURIComponent(h)))s.add(m[1])});let m,t=document.documentElement.innerHTML;re.lastIndex=0;while(m=re.exec(t))s.add(m[1]);if(!s.size){alert(\'ما لقيت مقاطع يوتيوب في هالصفحة\');return}location.href=\'https://xct6.github.io/Yt/#import=\'+[...s].join(\',\')})()';
   $("bmCode").value = BOOKMARKLET;
   $("copyBm").onclick = async () => {
@@ -1055,6 +1087,10 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   };
   $("detailSrc").value = state.detailSrc; bindSet("detailSrc", "detailSrc", "value");
   $("pipedCustom").value = state.pipedCustom; bindSet("pipedCustom", "pipedCustom", "value");
+  document.querySelectorAll(".tab").forEach((b) => b.onclick = () => {
+    setTab(b.dataset.tab);
+    try { history.replaceState(null, "", "#" + state.tab); } catch (e) {}
+  });
   $("pasteBtn").onclick = () => importIds(extractIds($("pasteBox").value), "روابط ملصوقة");
   window.addEventListener("hashchange", checkImportHash);
   document.addEventListener("change", (e) => { if (e.target.closest("#settings")) renderGoogle(); });
@@ -1081,7 +1117,9 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
     renderBlocked(); renderList();
   });
 
-  $("clearBtn").onclick =() => { state.videos = []; store.set("videos", []); renderList(); };
+  $("clearBtn").onclick = () => {
+    if (state.tab === "google") { state.gVideos = []; state.gLabel = ""; store.set("gVideos", []); store.set("gLabel", ""); renderList(); return; }
+    state.videos = []; store.set("videos", []); renderList(); };
 
   // لما ترجع للصفحة: يبحث على طول إذا فات وقته، ويرجع يمنع قفل الشاشة
   document.addEventListener("visibilitychange", () => {
@@ -1092,8 +1130,9 @@ input[type=date] { width: 100%; font: inherit; font-size: 16px; color: var(--fg)
   });
   setInterval(tickAgo, 30e3);
 
-  if (!state.key) openSettings(true);
+  if (!state.key && store.get("tab", "youtube") === "youtube") openSettings(true);
   renderChips(); renderBlocked(); renderList(); renderStatus(); renderGoogle();
+  setTab(store.get("tab", "youtube"));
   if (store.get("running", false)) start();
   checkImportHash();
 })();
